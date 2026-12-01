@@ -1,11 +1,13 @@
 'use client';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Search, UserCheck, X } from 'lucide-react';
 import { CATALOG, TubeKey, Priority, OrderType } from '@/lib/labData';
 import PatientForm, { PatientFormValues } from './PatientForm';
 import ExamCatalog from './ExamCatalog';
 import OrderSummary from './OrderSummary';
 import Toast from '@/components/ui/Toast';
+import PatientSearchInput, { type PatientHit, patientFullName } from '@/components/PatientSearchInput';
 import {
   getFacilities,
   createPatient,
@@ -33,7 +35,7 @@ export default function ExamRequestWorkspace() {
       segundoNombre: '',
       edad: '',
       sexo: '',
-      provincia: '', // en blanco para paciente nuevo (se elige manual)
+      provincia: '',
       canton: '',
       parroquia: '',
       doctor: '',
@@ -51,11 +53,51 @@ export default function ExamRequestWorkspace() {
   const lab = useMyLaboratory();
   const [facilities, setFacilities] = useState<{ id: string; name: string; type: string; code: string }[]>([]);
 
+  /** Búsqueda typeahead */
+  const [searchText, setSearchText] = useState('');
+  /** Paciente ya existente vinculado (evita crear duplicado) */
+  const [linkedPatientId, setLinkedPatientId] = useState<string | null>(null);
+  const [linkedLabel, setLinkedLabel] = useState('');
+
   useEffect(() => {
     getFacilities().then(({ data }) => {
       setFacilities((data ?? []).map((f: any) => ({ id: f.id, name: f.name, type: f.type, code: f.code })));
     });
   }, []);
+
+  const applyPatient = (p: PatientHit | any) => {
+    form.setValue('historia', p.historia ?? '');
+    form.setValue('cedula', p.cedula ?? '');
+    form.setValue('apellidoPaterno', p.apellido_paterno ?? '');
+    form.setValue('apellidoMaterno', p.apellido_materno ?? '');
+    form.setValue('primerNombre', p.primer_nombre ?? '');
+    form.setValue('segundoNombre', p.segundo_nombre ?? '');
+    form.setValue('edad', p.edad != null ? String(p.edad) : '');
+    form.setValue('sexo', p.sexo ?? '');
+    form.setValue('provincia', p.provincia ?? '');
+    form.setValue('canton', p.canton ?? '');
+    form.setValue('parroquia', p.parroquia ?? '');
+    setLinkedPatientId(p.id ?? null);
+    setLinkedLabel(patientFullName(p as PatientHit));
+    setSearchText(patientFullName(p as PatientHit));
+  };
+
+  const clearLinkedPatient = () => {
+    setLinkedPatientId(null);
+    setLinkedLabel('');
+    setSearchText('');
+    form.setValue('historia', '');
+    form.setValue('cedula', '');
+    form.setValue('apellidoPaterno', '');
+    form.setValue('apellidoMaterno', '');
+    form.setValue('primerNombre', '');
+    form.setValue('segundoNombre', '');
+    form.setValue('edad', '');
+    form.setValue('sexo', '');
+    form.setValue('provincia', '');
+    form.setValue('canton', '');
+    form.setValue('parroquia', '');
+  };
 
   // Prefill desde Historial o panel del médico (?cedula=...) y médico solicitante por defecto.
   useEffect(() => {
@@ -67,21 +109,12 @@ export default function ExamRequestWorkspace() {
       if (!ced || !alive) return;
       const { data } = await searchPatients(ced);
       const p: any = (data ?? []).find((x: any) => x.cedula === ced);
-      form.setValue('cedula', ced);
-      if (p && alive) {
-        form.setValue('historia', p.historia ?? '');
-        form.setValue('apellidoPaterno', p.apellido_paterno ?? '');
-        form.setValue('apellidoMaterno', p.apellido_materno ?? '');
-        form.setValue('primerNombre', p.primer_nombre ?? '');
-        form.setValue('segundoNombre', p.segundo_nombre ?? '');
-        form.setValue('edad', p.edad != null ? String(p.edad) : '');
-        form.setValue('sexo', p.sexo ?? '');
-        form.setValue('provincia', p.provincia ?? '');
-        form.setValue('canton', p.canton ?? '');
-        form.setValue('parroquia', p.parroquia ?? '');
-      }
+      if (p && alive) applyPatient(p);
+      else if (alive) form.setValue('cedula', ced);
     })();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -116,32 +149,34 @@ export default function ExamRequestWorkspace() {
     setSubmitting(true);
     setToast('');
     try {
-      let patientId: string | null = null;
+      let patientId: string | null = linkedPatientId;
 
-      const { data: found } = await searchPatients(vals.cedula.trim());
-      const existing = (found ?? []).find((p: any) => p.cedula === vals.cedula.trim());
-      if (existing) {
-        patientId = existing.id;
-      } else {
-        const { data: patient, error: pErr } = await createPatient({
-          historia: vals.historia || undefined,
-          cedula: vals.cedula.trim(),
-          apellido_paterno: vals.apellidoPaterno.trim(),
-          apellido_materno: vals.apellidoMaterno || undefined,
-          primer_nombre: vals.primerNombre.trim(),
-          segundo_nombre: vals.segundoNombre || undefined,
-          edad: vals.edad ? Number(vals.edad) : undefined,
-          sexo: vals.sexo === 'F' || vals.sexo === 'M' ? vals.sexo : undefined,
-          provincia: vals.provincia || undefined,
-          canton: vals.canton || undefined,
-          parroquia: vals.parroquia || undefined,
-        });
-        if (pErr || !patient) {
-          setToast(pErr?.message || 'Error al crear paciente');
-          setSubmitting(false);
-          return;
+      if (!patientId) {
+        const { data: found } = await searchPatients(vals.cedula.trim());
+        const existing = (found ?? []).find((p: any) => p.cedula === vals.cedula.trim());
+        if (existing) {
+          patientId = existing.id;
+        } else {
+          const { data: patient, error: pErr } = await createPatient({
+            historia: vals.historia || undefined,
+            cedula: vals.cedula.trim(),
+            apellido_paterno: vals.apellidoPaterno.trim(),
+            apellido_materno: vals.apellidoMaterno || undefined,
+            primer_nombre: vals.primerNombre.trim(),
+            segundo_nombre: vals.segundoNombre || undefined,
+            edad: vals.edad ? Number(vals.edad) : undefined,
+            sexo: vals.sexo === 'F' || vals.sexo === 'M' ? vals.sexo : undefined,
+            provincia: vals.provincia || undefined,
+            canton: vals.canton || undefined,
+            parroquia: vals.parroquia || undefined,
+          });
+          if (pErr || !patient) {
+            setToast(pErr?.message || 'Error al crear paciente');
+            setSubmitting(false);
+            return;
+          }
+          patientId = patient.id;
         }
-        patientId = patient.id;
       }
 
       const facility = facilities.find((f) => f.name === vals.facility);
@@ -195,6 +230,48 @@ export default function ExamRequestWorkspace() {
       className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[1fr_340px] 2xl:grid-cols-[1fr_400px]"
     >
       <div className="min-w-0 space-y-4 sm:space-y-6">
+        {/* Buscador de paciente existente */}
+        <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <header className="flex items-center gap-2">
+            <Search className="h-4 w-4 text-primary" />
+            <div>
+              <h2 className="text-sm font-bold text-foreground">Buscar paciente existente</h2>
+              <p className="text-xs text-muted-foreground">
+                Nombre, cédula o historia · al elegir se rellena el formulario
+              </p>
+            </div>
+          </header>
+          <PatientSearchInput
+            value={searchText}
+            onChange={(t) => {
+              setSearchText(t);
+              // Si edita a mano, desvincular para no asociar mal
+              if (linkedPatientId) {
+                setLinkedPatientId(null);
+                setLinkedLabel('');
+              }
+            }}
+            onSelect={applyPatient}
+            placeholder="Ej. Pérez, 1712345678 o historia clínica…"
+            emptyHint="Sin coincidencias. Complete los datos abajo para registrar un paciente nuevo."
+          />
+          {linkedPatientId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm">
+              <span className="flex items-center gap-1.5 font-medium text-foreground">
+                <UserCheck className="h-4 w-4 text-success" />
+                Vinculado: {linkedLabel}
+              </span>
+              <button
+                type="button"
+                onClick={clearLinkedPatient}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-destructive"
+              >
+                <X className="h-3.5 w-3.5" /> Limpiar y empezar de cero
+              </button>
+            </div>
+          )}
+        </section>
+
         <PatientForm form={form} lab={lab} facilities={facilities} />
         <ExamCatalog selected={selected} onToggle={toggle} />
       </div>

@@ -41,6 +41,8 @@ type Props = {
   autoFocus?: boolean;
   /** Mínimo de caracteres para buscar (default 2) */
   minChars?: number;
+  /** Texto cuando no hay coincidencias */
+  emptyHint?: string;
 };
 
 export default function PatientSearchInput({
@@ -52,6 +54,7 @@ export default function PatientSearchInput({
   disabled,
   autoFocus,
   minChars = 2,
+  emptyHint = 'Sin coincidencias. Puede continuar registrando un paciente nuevo.',
 }: Props) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -152,7 +155,7 @@ export default function PatientSearchInput({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          className="w-full rounded-md border border-input bg-card py-2 pl-9 pr-9 text-sm outline-none focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
+          className="w-full rounded-md border border-input bg-card py-2.5 pl-9 pr-9 text-sm outline-none focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
         />
         {value && !disabled && (
           <button
@@ -185,9 +188,7 @@ export default function PatientSearchInput({
             <li className="px-3 py-3 text-sm text-destructive">{error}</li>
           )}
           {!loading && !error && hits.length === 0 && value.trim().length >= minChars && (
-            <li className="px-3 py-3 text-sm text-muted-foreground">
-              Sin coincidencias. Puede escribir el nombre y agendar como visitante.
-            </li>
+            <li className="px-3 py-3 text-sm text-muted-foreground">{emptyHint}</li>
           )}
           {!loading &&
             hits.map((p, i) => (
