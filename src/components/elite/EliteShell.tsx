@@ -18,6 +18,7 @@ interface NavItem {
   roles: AppRole[];
 }
 
+/** Edita aquí las rutas reales de tu app. El menú se filtra por rol. */
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard Operativo', icon: LayoutDashboard, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
   { href: '/pacientes', label: 'Historial de Pacientes', icon: Users, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
