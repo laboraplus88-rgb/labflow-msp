@@ -20,11 +20,11 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard Operativo', icon: LayoutDashboard, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
-  { href: '/patient-history', label: 'Historial de Pacientes', icon: Users, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
-  { href: '/doctor', label: 'Portal Médico Solicitante', icon: Stethoscope, roles: ['medico'] },
-  { href: '/appointments', label: 'Agenda de Citas', icon: Calendar, roles: ['jefa', 'toma'] },
-  { href: '/exam-request-sample-collection', label: 'Toma de Muestras', icon: FlaskConical, roles: ['jefa', 'toma', 'tecnologo'] },
-  { href: '/test-processing-workflow', label: 'Flujo Analítico', icon: GitBranch, roles: ['jefa', 'tecnologo'] },
+  { href: '/pacientes', label: 'Historial de Pacientes', icon: Users, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
+  { href: '/portal-medico', label: 'Portal Médico Solicitante', icon: Stethoscope, roles: ['medico'] },
+  { href: '/agenda', label: 'Agenda de Citas', icon: Calendar, roles: ['jefa', 'toma'] },
+  { href: '/toma-muestras', label: 'Toma de Muestras', icon: FlaskConical, roles: ['jefa', 'toma', 'tecnologo'] },
+  { href: '/flujo', label: 'Flujo Analítico', icon: GitBranch, roles: ['jefa', 'tecnologo'] },
   { href: '/equipos', label: 'Equipos e Interfaces LIS', icon: Cpu, roles: ['jefa', 'tecnologo'] },
   { href: '/admin-lab', label: 'Admin Laboratorio', icon: KeyRound, roles: ['jefa'] },
   { href: '/admin-global', label: 'Laboratorios', icon: Building2, roles: ['superadmin'] },
@@ -64,15 +64,15 @@ export function EliteShell({ children }: { children: React.ReactNode }) {
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (q.trim()) router.push(`/patient-history?q=${encodeURIComponent(q.trim())}`);
+    if (q.trim()) router.push(`/pacientes?q=${encodeURIComponent(q.trim())}`);
   };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
-      {open && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden print:hidden" onClick={() => setOpen(false)} />}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`print:hidden fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'lg:w-20' : 'lg:w-64'}`}
       >
@@ -134,7 +134,7 @@ export function EliteShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6">
+        <header className="print:hidden sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6">
           <button className="rounded-xl border border-slate-200 p-2 text-slate-600 lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú">
             <Menu className="h-5 w-5" />
           </button>
