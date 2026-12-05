@@ -11,13 +11,13 @@ import { createClient } from '@/lib/supabase/server';
 export const dynamic = 'force-dynamic';
 
 export default async function StatisticsDashboardPage() {
-  // El Admin Global solo gestiona laboratorios: no ve estadísticas clínicas.
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (user) {
     const { data: me } = await supabase.from('profiles').select('role').eq('id', user.id).single();
     if (me?.role === 'superadmin') redirect('/admin-global');
-    if (me?.role === 'medico') redirect('/doctor');
+    if (me?.role === 'medico') redirect('/portal-medico');
+    if (me?.role === 'jefa' || me?.role === 'tecnologo' || me?.role === 'toma') redirect('/dashboard');
   }
 
   return (
