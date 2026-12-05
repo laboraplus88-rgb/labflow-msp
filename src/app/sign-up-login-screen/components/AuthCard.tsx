@@ -4,12 +4,28 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogIn, UserPlus, Stethoscope, FlaskConical, Crown } from 'lucide-react';
 import AppLogo from '@/components/ui/AppLogo';
 import { signIn, signUp } from '@/lib/supabase/api';
+import { createClient } from '@/lib/supabase/client';
 
 const ACCOUNTS = [
   { role: 'Jefa de laboratorio', email: 'jefatura@labflow.msp.gob.ec', icon: Crown },
   { role: 'Bioquimico / Tecnologo', email: 'tecnologo@labflow.msp.gob.ec', icon: FlaskConical },
   { role: 'Medico solicitante', email: 'medico@labflow.msp.gob.ec', icon: Stethoscope },
 ];
+
+async function redirectByRole(router: ReturnType<typeof useRouter>) {
+  const supabase = createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    router.push('/dashboard');
+    return;
+  }
+  const { data: me } = await supabase.from('profiles').select('role').eq('id', user.id).single();
+  const role = me?.role as string | undefined;
+  if (role === 'medico') router.push('/portal-medico');
+  else if (role === 'superadmin') router.push('/admin-global');
+  else router.push('/dashboard'); // jefa, tecnologo, toma
+  router.refresh();
+}
 
 export default function AuthCard() {
   const router = useRouter();
@@ -50,8 +66,8 @@ export default function AuthCard() {
           setLoading(false);
           return;
         }
+        await redirectByRole(router);
       } else {
-        // Alta publica: solo medico. Jefa / tecnologo / toma los asigna admin global o jefa.
         const { error: err } = await signUp(
           email,
           password,
@@ -71,8 +87,6 @@ export default function AuthCard() {
         setLoading(false);
         return;
       }
-      router.push('/');
-      router.refresh();
     } catch {
       setError('Error de conexion con Supabase. Revise variables de entorno en Vercel.');
     } finally {
