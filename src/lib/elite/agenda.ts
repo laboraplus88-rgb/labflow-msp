@@ -4,59 +4,89 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createClient } from '@/lib/supabase/client';
 
 export type ApptStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
-export type ApptPriority = 'routine' | 'urgent' | 'stat';
+export type ApptPriority = 'normal' | 'prioritario' | 'programa_publico' | 'urgente';
 
-/** Alias usados por Agenda UI del ZIP */
-export type Cita = AppointmentRow;
-export type AgeGroupId = '0-17' | '18-35' | '36-59' | '60+' | 'unknown';
+export const OCCUPYING: ApptStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_progress', 'completed'];
 
-export const AGE_GROUPS: { id: AgeGroupId; label: string }[] = [
-  { id: '0-17', label: '0-17' },
-  { id: '18-35', label: '18-35' },
-  { id: '36-59', label: '36-59' },
-  { id: '60+', label: '60+' },
-  { id: 'unknown', label: 'Sin edad registrada' },
+export const STATUS_LABEL: Record<ApptStatus, string> = {
+  scheduled: 'Agendada',
+  confirmed: 'Confirmada',
+  checked_in: 'En espera',
+  in_progress: 'En atención',
+  completed: 'Atendida',
+  cancelled: 'Cancelada',
+  no_show: 'No asistió',
+};
+
+export const STATUS_STYLE: Record<ApptStatus, string> = {
+  scheduled: 'bg-slate-100 text-slate-700',
+  confirmed: 'bg-sky-50 text-sky-700',
+  checked_in: 'bg-amber-50 text-amber-800',
+  in_progress: 'bg-violet-50 text-violet-700',
+  completed: 'bg-emerald-50 text-emerald-700',
+  cancelled: 'bg-slate-50 text-slate-400 line-through',
+  no_show: 'bg-rose-50 text-rose-700',
+};
+
+export const PRIORITY_LABEL: Record<ApptPriority, string> = {
+  normal: 'Normal',
+  prioritario: 'Prioritario',
+  programa_publico: 'Programa público',
+  urgente: 'Urgente',
+};
+
+export const AGE_GROUPS = [
+  { id: '0-17' as const, label: '0-17' },
+  { id: '18-35' as const, label: '18-35' },
+  { id: '36-59' as const, label: '36-59' },
+  { id: '60+' as const, label: '60+' },
+  { id: 'unknown' as const, label: 'Sin edad registrada' },
 ];
+export type AgeGroupId = (typeof AGE_GROUPS)[number]['id'];
 
-export function ageGroup(fechaNacimiento: string | null | undefined, refDate?: string): AgeGroupId {
-  if (!fechaNacimiento) return 'unknown';
-  const birth = new Date(fechaNacimiento);
-  if (Number.isNaN(birth.getTime())) return 'unknown';
-  const ref = refDate ? new Date(refDate) : new Date();
-  let age = ref.getFullYear() - birth.getFullYear();
-  const m = ref.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && ref.getDate() < birth.getDate())) age -= 1;
-  if (age < 0) return 'unknown';
-  if (age <= 17) return '0-17';
-  if (age <= 35) return '18-35';
-  if (age <= 59) return '36-59';
+export function ageGroup(edad: number | null): AgeGroupId {
+  if (edad == null || Number.isNaN(edad) || edad < 0) return 'unknown';
+  if (edad <= 17) return '0-17';
+  if (edad <= 35) return '18-35';
+  if (edad <= 59) return '36-59';
   return '60+';
 }
 
-export interface AppointmentRow {
+export const dayKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const toISO = (date: string, time: string) => new Date(`${date}T${time}`).toISOString();
+
+export interface Cita {
   id: string;
   laboratory_id: string;
   patient_id: string | null;
   patient_name: string;
   patient_document: string | null;
   patient_phone: string | null;
-  patient_birthdate?: string | null;
+  patient_age: number | null;
   scheduled_at: string;
+  day: string;
+  duration_minutes: number | null;
   status: ApptStatus;
   priority: ApptPriority;
   notes: string | null;
   slot_label: string | null;
+  resource_id: string | null;
+  resource_name: string | null;
   created_at: string;
 }
 
-export interface CapacityRow {
+export interface Recurso {
   id: string;
-  laboratory_id: string;
-  fecha: string | null;
-  max_citas: number;
+  name: string;
+  resource_type: string;
 }
-
-export interface WaitlistRow {
+export interface Cupo {
+  fecha: string | null;
+  max: number;
+}
+export interface Espera {
   id: string;
   laboratory_id: string;
   patient_name: string;
@@ -64,212 +94,287 @@ export interface WaitlistRow {
   patient_phone: string | null;
   preferred_date: string | null;
   notes: string | null;
+  status: string;
   created_at: string;
 }
+export interface PacienteLite {
+  id: string;
+  cedula: string;
+  nombre: string;
+  edad: number | null;
+}
 
-const APPT_COLS =
-  'id, laboratory_id, patient_id, patient_name, patient_document, patient_phone, scheduled_at, status, priority, notes, slot_label, created_at';
+function calcAge(birth: string | null): number | null {
+  if (!birth) return null;
+  const b = new Date(birth);
+  if (Number.isNaN(b.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  const m = now.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age -= 1;
+  return age < 0 ? null : age;
+}
 
-export function useAppointments(laboratoryId: string | null, fromIso: string, toIso: string) {
+export function useCitasMes(laboratoryId: string | null, year: number, month: number, enabled = true) {
   return useQuery({
-    queryKey: ['elite', 'appointments', laboratoryId, fromIso, toIso],
-    enabled: !!laboratoryId,
-    queryFn: async (): Promise<AppointmentRow[]> => {
+    queryKey: ['elite', 'citas-mes', laboratoryId, year, month],
+    enabled: enabled && !!laboratoryId,
+    queryFn: async (): Promise<Cita[]> => {
       const supabase = createClient();
+      const from = new Date(year, month - 1, 1);
+      const to = new Date(year, month, 1);
       let q = supabase
         .from('appointments')
-        .select(APPT_COLS)
-        .gte('scheduled_at', fromIso)
-        .lte('scheduled_at', toIso)
+        .select(
+          'id, laboratory_id, patient_id, patient_name, patient_document, patient_phone, scheduled_at, duration_minutes, status, priority, notes, slot_label, resource_id, created_at, patient:patients(fecha_nacimiento), resource:resources(name)',
+        )
+        .gte('scheduled_at', from.toISOString())
+        .lt('scheduled_at', to.toISOString())
         .order('scheduled_at');
       if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
       const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []) as AppointmentRow[];
+      return ((data ?? []) as any[]).map((r) => {
+        const pat = Array.isArray(r.patient) ? r.patient[0] : r.patient;
+        const res = Array.isArray(r.resource) ? r.resource[0] : r.resource;
+        return {
+          id: r.id,
+          laboratory_id: r.laboratory_id,
+          patient_id: r.patient_id,
+          patient_name: r.patient_name,
+          patient_document: r.patient_document,
+          patient_phone: r.patient_phone,
+          patient_age: calcAge(pat?.fecha_nacimiento ?? null),
+          scheduled_at: r.scheduled_at,
+          day: dayKey(new Date(r.scheduled_at)),
+          duration_minutes: r.duration_minutes,
+          status: r.status,
+          priority: r.priority,
+          notes: r.notes,
+          slot_label: r.slot_label,
+          resource_id: r.resource_id,
+          resource_name: res?.name ?? null,
+          created_at: r.created_at,
+        } as Cita;
+      });
     },
   });
 }
 
-/** Lista del día para Agenda UI (alias) */
-export function useCitasDia(laboratoryId: string | null, day: string) {
-  const from = `${day}T00:00:00.000Z`;
-  const to = `${day}T23:59:59.999Z`;
-  return useAppointments(laboratoryId, from, to);
-}
-
-export function useCapacity(laboratoryId: string | null) {
+export function useRecursos(laboratoryId: string | null, enabled = true) {
   return useQuery({
-    queryKey: ['elite', 'capacity', laboratoryId],
-    enabled: !!laboratoryId,
-    queryFn: async (): Promise<CapacityRow[]> => {
+    queryKey: ['elite', 'recursos', laboratoryId],
+    enabled: enabled && !!laboratoryId,
+    queryFn: async (): Promise<Recurso[]> => {
       const supabase = createClient();
-      let q = supabase.from('agenda_capacidad').select('id, laboratory_id, fecha, max_citas');
+      let q = supabase.from('resources').select('id, name, resource_type').order('name');
       if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
       const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []) as CapacityRow[];
+      if (error) return [];
+      return (data ?? []) as Recurso[];
     },
   });
 }
 
-export function useWaitlist(laboratoryId: string | null) {
+export function useCupos(laboratoryId: string | null, enabled = true) {
   return useQuery({
-    queryKey: ['elite', 'waitlist', laboratoryId],
-    enabled: !!laboratoryId,
-    queryFn: async (): Promise<WaitlistRow[]> => {
+    queryKey: ['elite', 'cupos', laboratoryId],
+    enabled: enabled && !!laboratoryId,
+    queryFn: async (): Promise<Cupo[]> => {
+      const supabase = createClient();
+      let q = supabase.from('agenda_capacidad').select('fecha, max_citas');
+      if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
+      const { data, error } = await q;
+      if (error) return [];
+      return ((data ?? []) as any[]).map((r) => ({ fecha: r.fecha, max: r.max_citas })) as Cupo[];
+    },
+  });
+}
+
+export function capacityFor(cupos: Cupo[], day: string): number | null {
+  return cupos.find((c) => c.fecha === day)?.max ?? cupos.find((c) => c.fecha === null)?.max ?? null;
+}
+
+export function useBuscarPacientes(term: string, laboratoryId: string | null) {
+  const q = term.trim();
+  return useQuery({
+    queryKey: ['elite', 'buscar-pacientes-agenda', laboratoryId, q],
+    enabled: !!laboratoryId && q.length >= 2,
+    queryFn: async (): Promise<PacienteLite[]> => {
+      const supabase = createClient();
+      let query = supabase
+        .from('patients')
+        .select('id, cedula, primer_nombre, segundo_nombre, apellido_paterno, apellido_materno, fecha_nacimiento')
+        .limit(20);
+      if (laboratoryId) query = query.eq('laboratory_id', laboratoryId);
+      if (/^\d+$/.test(q)) query = query.ilike('cedula', `%${q}%`);
+      else {
+        for (const p of q.split(/\s+/).filter(Boolean).slice(0, 3)) {
+          query = query.or(
+            `primer_nombre.ilike.%${p}%,apellido_paterno.ilike.%${p}%,apellido_materno.ilike.%${p}%`,
+          );
+        }
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      return ((data ?? []) as any[]).map((p) => ({
+        id: p.id,
+        cedula: p.cedula ?? '',
+        nombre: [p.apellido_paterno, p.apellido_materno, p.primer_nombre, p.segundo_nombre].filter(Boolean).join(' '),
+        edad: calcAge(p.fecha_nacimiento),
+      }));
+    },
+  });
+}
+
+export function useEspera(laboratoryId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['elite', 'espera', laboratoryId],
+    enabled: enabled && !!laboratoryId,
+    queryFn: async (): Promise<Espera[]> => {
       const supabase = createClient();
       let q = supabase
         .from('appointment_waitlist')
-        .select('id, laboratory_id, patient_name, patient_document, patient_phone, preferred_date, notes, created_at')
+        .select('id, laboratory_id, patient_name, patient_document, patient_phone, preferred_date, notes, status, created_at')
         .order('created_at', { ascending: false });
       if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
       const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []) as WaitlistRow[];
+      if (error) return [];
+      return (data ?? []) as Espera[];
     },
   });
 }
 
-export function useAgendaMutations(laboratoryId: string | null) {
-  const qc = useQueryClient();
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ['elite', 'appointments'] });
-    qc.invalidateQueries({ queryKey: ['elite', 'capacity'] });
-    qc.invalidateQueries({ queryKey: ['elite', 'waitlist'] });
-    qc.invalidateQueries({ queryKey: ['elite', 'agenda-stats'] });
-  };
+export interface NuevaCita {
+  patientId?: string | null;
+  patientName: string;
+  patientDocument?: string | null;
+  patientPhone?: string | null;
+  scheduledAt: string;
+  priority?: ApptPriority;
+  notes?: string | null;
+  slotLabel?: string | null;
+  resourceId?: string | null;
+}
 
-  const create = useMutation({
-    mutationFn: async (v: {
-      patientId?: string | null;
-      patientName: string;
-      patientDocument?: string | null;
-      patientPhone?: string | null;
-      scheduledAt: string;
-      priority?: ApptPriority;
-      notes?: string | null;
-      slotLabel?: string | null;
-    }) => {
+export function useCrearCita() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: NuevaCita) => {
       const supabase = createClient();
       const { data, error } = await supabase.rpc('appointment_create', {
-        p_laboratory_id: laboratoryId,
         p_patient_id: v.patientId ?? null,
         p_patient_name: v.patientName,
         p_patient_document: v.patientDocument ?? null,
         p_patient_phone: v.patientPhone ?? null,
         p_scheduled_at: v.scheduledAt,
-        p_priority: v.priority ?? 'routine',
+        p_priority: v.priority ?? 'normal',
         p_notes: v.notes ?? null,
         p_slot_label: v.slotLabel ?? null,
+        p_resource_id: v.resourceId ?? null,
       });
       if (error) throw error;
       return data;
     },
-    onSuccess: invalidate,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
   });
+}
 
-  const reschedule = useMutation({
-    mutationFn: async (v: { id: string; scheduledAt: string; slotLabel?: string | null }) => {
+export function useReprogramar() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; scheduledAt: string; slotLabel?: string | null; resourceId?: string | null }) => {
       const supabase = createClient();
       const { data, error } = await supabase.rpc('appointment_reschedule', {
         p_id: v.id,
         p_scheduled_at: v.scheduledAt,
         p_slot_label: v.slotLabel ?? null,
+        p_resource_id: v.resourceId ?? null,
       });
       if (error) throw error;
       return data;
     },
-    onSuccess: invalidate,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
   });
-
-  const cancel = useMutation({
-    mutationFn: async (id: string) => {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc('appointment_cancel', { p_id: id });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: invalidate,
-  });
-
-  const setStatus = useMutation({
-    mutationFn: async (v: { id: string; status: ApptStatus }) => {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('appointments')
-        .update({ status: v.status })
-        .eq('id', v.id)
-        .select(APPT_COLS)
-        .single();
-      if (error) throw error;
-      return data as AppointmentRow;
-    },
-    onSuccess: invalidate,
-  });
-
-  const setCapacity = useMutation({
-    mutationFn: async (v: { fecha: string | null; maxCitas: number }) => {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc('agenda_set_capacity', {
-        p_fecha: v.fecha,
-        p_max: v.maxCitas,
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: invalidate,
-  });
-
-  return { create, reschedule, cancel, setStatus, setCapacity };
 }
 
-export function useAgendaStats(laboratoryId: string | null, dayIso: string, monthStartIso: string, monthEndIso: string) {
-  return useQuery({
-    queryKey: ['elite', 'agenda-stats', laboratoryId, dayIso, monthStartIso],
-    enabled: !!laboratoryId,
-    queryFn: async () => {
-      const supabase = createClient();
-      let dayQ = supabase
-        .from('appointments')
-        .select('status, scheduled_at, patient_id')
-        .gte('scheduled_at', dayIso + 'T00:00:00')
-        .lt('scheduled_at', dayIso + 'T23:59:59');
-      if (laboratoryId) dayQ = dayQ.eq('laboratory_id', laboratoryId);
-
-      let monthQ = supabase
-        .from('appointments')
-        .select('status, scheduled_at, patient_id')
-        .gte('scheduled_at', monthStartIso)
-        .lte('scheduled_at', monthEndIso);
-      if (laboratoryId) monthQ = monthQ.eq('laboratory_id', laboratoryId);
-
-      const [day, month] = await Promise.all([dayQ, monthQ]);
-      if (day.error) throw day.error;
-      if (month.error) throw month.error;
-
-      const dayRows = day.data ?? [];
-      const monthRows = month.data ?? [];
-
-      const attended = (rows: typeof dayRows) => rows.filter((r) => r.status === 'completed').length;
-      const noShow = (rows: typeof dayRows) => rows.filter((r) => r.status === 'no_show').length;
-      const total = (rows: typeof dayRows) => rows.filter((r) => r.status !== 'cancelled').length;
-
-      return {
-        dayTotal: total(dayRows),
-        dayAttended: attended(dayRows),
-        dayNoShow: noShow(dayRows),
-        monthTotal: total(monthRows),
-        monthAttended: attended(monthRows),
-        monthNoShow: noShow(monthRows),
-        attendancePctDay:
-          attended(dayRows) + noShow(dayRows) > 0
-            ? Math.round((attended(dayRows) / (attended(dayRows) + noShow(dayRows))) * 1000) / 10
-            : null,
-        attendancePctMonth:
-          attended(monthRows) + noShow(monthRows) > 0
-            ? Math.round((attended(monthRows) / (attended(monthRows) + noShow(monthRows))) * 1000) / 10
-            : null,
-      };
+export function useCancelarCita() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await createClient().rpc('appointment_cancel', { p_id: id });
+      if (error) throw error;
+      return data;
     },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
+  });
+}
+
+export function useCambiarEstado() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; status: ApptStatus }) => {
+      const { error } = await createClient()
+        .from('appointments')
+        .update({ status: v.status, updated_at: new Date().toISOString() })
+        .eq('id', v.id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
+  });
+}
+
+export function useSetCupo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { fecha: string | null; max: number }) => {
+      const { data, error } = await createClient().rpc('agenda_set_capacity', {
+        p_fecha: v.fecha,
+        p_max: v.max,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
+  });
+}
+
+export function useAgregarEspera(laboratoryId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: {
+      patientName: string;
+      patientDocument?: string | null;
+      patientPhone?: string | null;
+      preferredDate?: string | null;
+      notes?: string | null;
+    }) => {
+      const supabase = createClient();
+      const { error } = await supabase.from('appointment_waitlist').insert({
+        laboratory_id: laboratoryId,
+        patient_name: v.patientName,
+        patient_document: v.patientDocument ?? null,
+        patient_phone: v.patientPhone ?? null,
+        preferred_date: v.preferredDate ?? null,
+        notes: v.notes ?? null,
+        status: 'waiting',
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite', 'espera'] }),
+  });
+}
+
+export function useEstadoEspera() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; status: string }) => {
+      const { error } = await createClient()
+        .from('appointment_waitlist')
+        .update({ status: v.status, updated_at: new Date().toISOString() })
+        .eq('id', v.id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite', 'espera'] }),
   });
 }
