@@ -6,6 +6,33 @@ import { createClient } from '@/lib/supabase/client';
 export type ApptStatus = 'scheduled' | 'confirmed' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type ApptPriority = 'routine' | 'urgent' | 'stat';
 
+/** Alias usados por Agenda UI del ZIP */
+export type Cita = AppointmentRow;
+export type AgeGroupId = '0-17' | '18-35' | '36-59' | '60+' | 'unknown';
+
+export const AGE_GROUPS: { id: AgeGroupId; label: string }[] = [
+  { id: '0-17', label: '0-17' },
+  { id: '18-35', label: '18-35' },
+  { id: '36-59', label: '36-59' },
+  { id: '60+', label: '60+' },
+  { id: 'unknown', label: 'Sin edad registrada' },
+];
+
+export function ageGroup(fechaNacimiento: string | null | undefined, refDate?: string): AgeGroupId {
+  if (!fechaNacimiento) return 'unknown';
+  const birth = new Date(fechaNacimiento);
+  if (Number.isNaN(birth.getTime())) return 'unknown';
+  const ref = refDate ? new Date(refDate) : new Date();
+  let age = ref.getFullYear() - birth.getFullYear();
+  const m = ref.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && ref.getDate() < birth.getDate())) age -= 1;
+  if (age < 0) return 'unknown';
+  if (age <= 17) return '0-17';
+  if (age <= 35) return '18-35';
+  if (age <= 59) return '36-59';
+  return '60+';
+}
+
 export interface AppointmentRow {
   id: string;
   laboratory_id: string;
@@ -13,6 +40,7 @@ export interface AppointmentRow {
   patient_name: string;
   patient_document: string | null;
   patient_phone: string | null;
+  patient_birthdate?: string | null;
   scheduled_at: string;
   status: ApptStatus;
   priority: ApptPriority;
@@ -60,6 +88,13 @@ export function useAppointments(laboratoryId: string | null, fromIso: string, to
       return (data ?? []) as AppointmentRow[];
     },
   });
+}
+
+/** Lista del día para Agenda UI (alias) */
+export function useCitasDia(laboratoryId: string | null, day: string) {
+  const from = `${day}T00:00:00.000Z`;
+  const to = `${day}T23:59:59.999Z`;
+  return useAppointments(laboratoryId, from, to);
 }
 
 export function useCapacity(laboratoryId: string | null) {
