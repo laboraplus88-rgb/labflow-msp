@@ -1,27 +1,23 @@
-import React from 'react';
-import { redirect } from 'next/navigation';
-import AppLayout from '@/components/AppLayout';
-import DashboardOperativo from './components/DashboardOperativo';
-import { createClient } from '@/lib/supabase/server';
+'use client';
 
-export const dynamic = 'force-dynamic';
+import React, { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { EliteShell } from '@/components/elite/EliteShell';
+import { DashboardElite } from '@/components/elite/DashboardElite';
 
-export default async function DashboardOperativoPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (user) {
-    const { data: me } = await supabase.from('profiles').select('role').eq('id', user.id).single();
-    if (me?.role === 'superadmin') redirect('/admin-global');
-    if (me?.role === 'medico') redirect('/doctor');
-  }
+export default function DashboardPage() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+      }),
+  );
 
   return (
-    <AppLayout
-      title="Dashboard Operativo"
-      subtitle="Indicadores TAT, cumplimiento SLA, carga y estado de analizadores"
-    >
-      <DashboardOperativo />
-    </AppLayout>
+    <QueryClientProvider client={client}>
+      <EliteShell>
+        <DashboardElite />
+      </EliteShell>
+    </QueryClientProvider>
   );
 }
