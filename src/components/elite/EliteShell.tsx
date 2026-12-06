@@ -10,6 +10,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { useEliteProfile } from '@/lib/elite/queries';
 import type { AppRole } from '@/lib/elite/types';
+import { CambiarMiClaveDialog } from '@/components/PasswordDialogs';
 
 interface NavItem {
   href: string;
@@ -18,7 +19,6 @@ interface NavItem {
   roles: AppRole[];
 }
 
-/** Edita aquí las rutas reales de tu app. El menú se filtra por rol. */
 const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard Operativo', icon: LayoutDashboard, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
   { href: '/pacientes', label: 'Historial de Pacientes', icon: Users, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
@@ -46,6 +46,7 @@ export function EliteShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [q, setQ] = useState('');
+  const [changePassOpen, setChangePassOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -123,7 +124,14 @@ export function EliteShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-3">
+        <div className="border-t border-slate-200 p-3 space-y-1">
+          <button
+            onClick={() => setChangePassOpen(true)}
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 ${collapsed ? 'lg:justify-center' : ''}`}
+          >
+            <KeyRound className="h-4 w-4 shrink-0" />
+            <span className={collapsed ? 'lg:hidden' : ''}>Cambiar mi contraseña</span>
+          </button>
           <button
             onClick={signOut}
             className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 ${collapsed ? 'lg:justify-center' : ''}`}
@@ -161,6 +169,8 @@ export function EliteShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>
+
+      {changePassOpen && <CambiarMiClaveDialog onClose={() => setChangePassOpen(false)} />}
     </div>
   );
 }
