@@ -2,11 +2,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Users, UserPlus, Activity, FlaskConical, Loader2, RefreshCw,
-  Wifi, Shield, CheckCircle2, Pencil, Power, X, Copy,
+  Wifi, Shield, CheckCircle2, Pencil, Power, X, Copy, KeyRound,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import LabProfilePanel from './LabProfilePanel';
 import { PasswordField, generatePassword } from '@/components/PasswordField';
+import { ResetPasswordDialog } from '@/components/PasswordDialogs';
 
 type StaffRow = {
   id: string;
@@ -73,6 +74,7 @@ export default function LabAdminDashboard() {
   const [saving, setSaving] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [createdPassword, setCreatedPassword] = useState<string | null>(null);
+  const [resetUser, setResetUser] = useState<StaffRow | null>(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -163,7 +165,6 @@ export default function LabAdminDashboard() {
           await load();
         }
       } else {
-        // Crear usuario + perfil vía Edge Function
         const { data: fnData, error: fnError } = await supabase.functions.invoke(
           'create-staff-user',
           {
@@ -290,39 +291,29 @@ export default function LabAdminDashboard() {
       <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <article className="rounded-xl border border-border bg-primary p-4 text-primary-foreground sm:p-5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide opacity-90">
-              Online en el lab
-            </p>
+            <p className="text-xs font-semibold uppercase tracking-wide opacity-90">Online en el lab</p>
             <Wifi className="h-5 w-5 opacity-80" />
           </div>
           <p className="mt-2 text-3xl font-bold tabular">{data?.onlineUsers ?? 0}</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Personal
-            </p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Personal</p>
             <Users className="h-5 w-5 text-primary" />
           </div>
           <p className="mt-2 text-3xl font-bold tabular text-foreground">{staff.length}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {staff.filter((s) => s.active).length} activos
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{staff.filter((s) => s.active).length} activos</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Examenes hoy
-            </p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Examenes hoy</p>
             <FlaskConical className="h-5 w-5 text-accent" />
           </div>
           <p className="mt-2 text-3xl font-bold tabular">{data?.tests_today ?? '—'}</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Cola
-            </p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cola</p>
             <Activity className="h-5 w-5 text-warning" />
           </div>
           <p className="mt-2 text-3xl font-bold tabular">{data?.pending_tests ?? '—'}</p>
@@ -373,28 +364,31 @@ export default function LabAdminDashboard() {
                               <span className="h-1.5 w-1.5 rounded-full bg-success" /> Activo
                             </span>
                           ) : (
-                            <span className="text-xs font-semibold text-muted-foreground">
-                              Inactivo
-                            </span>
+                            <span className="text-xs font-semibold text-muted-foreground">Inactivo</span>
                           )}
                         </td>
                         <td className="px-4 py-2.5">
                           {on ? (
-                            <span className="text-xs font-semibold text-primary">
-                              Online · {s.current_path || '—'}
-                            </span>
+                            <span className="text-xs font-semibold text-primary">Online · {s.current_path || '—'}</span>
                           ) : (
                             <span className="text-xs text-muted-foreground">Offline</span>
                           )}
                         </td>
                         <td className="px-4 py-2.5">
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
                             <button
                               type="button"
                               onClick={() => startEdit(s)}
                               className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted"
                             >
                               <Pencil className="h-3 w-3" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setResetUser(s)}
+                              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted"
+                            >
+                              <KeyRound className="h-3 w-3" /> Contraseña
                             </button>
                             <button
                               type="button"
@@ -428,11 +422,7 @@ export default function LabAdminDashboard() {
               </h2>
             </div>
             {editingId && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="rounded p-1 hover:bg-primary-foreground/15"
-              >
+              <button type="button" onClick={resetForm} className="rounded p-1 hover:bg-primary-foreground/15">
                 <X className="h-4 w-4" />
               </button>
             )}
@@ -445,9 +435,7 @@ export default function LabAdminDashboard() {
             </p>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-muted-foreground">
-                Nombre completo *
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-muted-foreground">Nombre completo *</label>
               <input
                 type="text"
                 value={form.fullName}
@@ -459,9 +447,7 @@ export default function LabAdminDashboard() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-muted-foreground">
-                Correo electronico *
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-muted-foreground">Correo electronico *</label>
               <input
                 type="email"
                 value={form.email}
@@ -481,18 +467,14 @@ export default function LabAdminDashboard() {
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-muted-foreground">
-                Rol *
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-muted-foreground">Rol *</label>
               <select
                 value={form.role}
                 onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring/30"
               >
                 {ROLE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
+                  <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
             </div>
@@ -512,32 +494,50 @@ export default function LabAdminDashboard() {
               disabled={saving}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
             >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" />
-              )}
-              {saving
-                ? 'Guardando...'
-                : editingId
-                  ? 'Guardar cambios'
-                  : 'Crear y asignar al laboratorio'}
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              {saving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Crear y asignar al laboratorio'}
             </button>
 
             {editingId && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="w-full rounded-lg border border-border py-2 text-sm font-semibold hover:bg-muted"
-              >
-                Cancelar edicion
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const s = staff.find((x) => x.id === editingId);
+                    if (s) setResetUser(s);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-border py-2 text-sm font-semibold hover:bg-muted"
+                >
+                  <KeyRound className="h-4 w-4" /> Restablecer contraseña
+                </button>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="w-full rounded-lg border border-border py-2 text-sm font-semibold hover:bg-muted"
+                >
+                  Cancelar edicion
+                </button>
+              </>
             )}
           </form>
         </section>
       </div>
 
       <LabProfilePanel />
+
+      {resetUser && (
+        <ResetPasswordDialog
+          user={{
+            id: resetUser.id,
+            full_name: resetUser.full_name || resetUser.email,
+            email: resetUser.email,
+          }}
+          onClose={() => setResetUser(null)}
+          onDone={() => {
+            setToast(`Contraseña restablecida para ${resetUser.full_name || resetUser.email}`);
+          }}
+        />
+      )}
     </div>
   );
 }
