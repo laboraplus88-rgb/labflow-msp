@@ -1,7 +1,8 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import { Menu, Search, Bell, Clock3, LogOut, User } from 'lucide-react';
+import { Menu, Search, Bell, Clock3, LogOut, User, KeyRound } from 'lucide-react';
 import { getProfile, getMyRole, signOut } from '@/lib/supabase/api';
+import { CambiarMiClaveDialog } from '@/components/PasswordDialogs';
 
 interface TopbarProps {
   title: string;
@@ -22,6 +23,7 @@ export default function Topbar({ title, subtitle, onMenu }: TopbarProps) {
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [changePassOpen, setChangePassOpen] = useState(false);
 
   useEffect(() => {
     const fmt = () => {
@@ -116,6 +118,16 @@ export default function Topbar({ title, subtitle, onMenu }: TopbarProps) {
 
           <button
             type="button"
+            onClick={() => setChangePassOpen(true)}
+            aria-label="Cambiar mi contraseña"
+            title="Cambiar mi contraseña"
+            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <KeyRound className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
             onClick={handleSignOut}
             disabled={busy}
             aria-label="Cerrar sesion"
@@ -139,6 +151,8 @@ export default function Topbar({ title, subtitle, onMenu }: TopbarProps) {
           </label>
         </div>
       )}
+
+      {changePassOpen && <CambiarMiClaveDialog onClose={() => setChangePassOpen(false)} />}
     </header>
   );
 }
