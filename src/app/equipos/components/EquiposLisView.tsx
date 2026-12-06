@@ -1,6 +1,8 @@
+'use client';
+
 /**
  * EquiposLisView.tsx
- * LabFlow MSP – Módulo de Equipos e Interfaces LIS
+ * LabFlow Élite – Módulo de Equipos e Interfaces LIS
  * 
  * Tablas reales:
  * - equipos
@@ -67,6 +69,44 @@ interface Equipo {
   instrument_id?: string;
 }
 
+interface Hl7Mensaje {
+  id: string;
+  equipo_id: string;
+  direccion: 'IN' | 'OUT';
+  mensaje_crudo: string;
+  exitoso: boolean;
+  sample_id?: string;
+  created_at: string;
+  error_detalle?: string;
+}
+
+interface MapeoPrueba {
+  id: string;
+  equipo_id: string;
+  codigo_equipo: string;
+  codigo_sistema: string;
+  activo: boolean;
+}
+
+interface EquipoAlerta {
+  id: string;
+  equipo_id?: string;
+  severidad: 'CRITICA' | 'ALTA' | 'MEDIA' | 'BAJA';
+  titulo: string;
+  mensaje?: string;
+  estado: 'ACTIVA' | 'RESUELTA' | 'IGNORADA';
+  created_at: string;
+}
+
+interface ReglaAutovalidacion {
+  id: string;
+  nombre: string;
+  tipo_regla: string;
+  accion: string;
+  activo: boolean;
+  prioridad: number;
+}
+
 interface DashboardResumen {
   equipos_online: number;
   equipos_offline: number;
@@ -121,7 +161,7 @@ const MOCK_EQUIPOS: Equipo[] = [
     rol: 'CLIENTE',
     timeout_segundos: 20,
     reintentos: 3,
-    guardar_mensaje_crudo: true,
+    guardar_mensaje__crudo: true,
     estado_actual: 'ONLINE',
     ultima_comunicacion: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
     metodo_deteccion: 'ESCANEO',
@@ -182,6 +222,10 @@ function EstadoBadge({ estado }: { estado: EquipoEstado }) {
     </span>
   );
 }
+
+// ============================================================
+// Sub-components
+// ============================================================
 
 function StatCard({ label, value, accent }: { label: string; value: string | number; accent?: string }) {
   return (
@@ -449,6 +493,7 @@ export default function EquiposLisView() {
   const [pingingId, setPingingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string } | null>(null);
 
+  // Filtrado
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     if (!q) return equipos;
@@ -467,12 +512,14 @@ export default function EquiposLisView() {
 
   const handlePing = async (id: string) => {
     setPingingId(id);
+    // Aquí llamarías a tu edge function / API de ping
     await new Promise((r) => setTimeout(r, 1200));
     setPingingId(null);
     showToast('Ping completado', 'El equipo respondió correctamente');
   };
 
   const handleSaveEquipo = (data: Partial<Equipo>) => {
+    // Aquí iría el insert/update a Supabase filtrando por laboratory_id
     showToast(
       data.id ? 'Equipo actualizado' : 'Equipo registrado',
       `${data.nombre || 'Equipo'} guardado correctamente`
@@ -545,6 +592,7 @@ export default function EquiposLisView() {
         />
       </div>
 
+      {/* Equipos: Cards (mobile) / Table (desktop) */}
       {/* Mobile cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:hidden gap-3">
         {filtered.map((eq) => (
@@ -713,6 +761,7 @@ export default function EquiposLisView() {
         </div>
       </div>
 
+      {/* Drawer configuración */}
       <ConfigDrawer
         equipo={selectedEquipo}
         open={configOpen}
@@ -723,6 +772,7 @@ export default function EquiposLisView() {
         onSave={handleSaveEquipo}
       />
 
+      {/* Toast */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 max-w-sm animate-in fade-in">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
