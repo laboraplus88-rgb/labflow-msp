@@ -3,14 +3,14 @@
 /**
  * EquiposLisView.tsx
  * LabFlow Élite – Módulo de Equipos e Interfaces LIS
- * 
+ *
  * Tablas reales:
  * - equipos
  * - hl7_mensajes
  * - mapeo_pruebas
  * - equipo_alertas
  * - reglas_autovalidacion
- * 
+ *
  * Todas las consultas filtran por laboratory_id (RLS ya aísla).
  * Mobile-first · Tailwind + shadcn/ui style
  */
@@ -22,14 +22,12 @@ import {
   WifiOff,
   Plus,
   Search,
-  RefreshCw,
   Settings,
   Terminal,
   AlertTriangle,
   CheckCircle2,
   Clock,
   Activity,
-  ChevronRight,
   X,
   Loader2,
   Zap,
@@ -37,13 +35,7 @@ import {
   List,
   Bell,
   Radar,
-  Server,
-  MoreVertical,
 } from 'lucide-react';
-
-// ============================================================
-// Types
-// ============================================================
 
 type EquipoEstado = 'ONLINE' | 'OFFLINE' | 'ERROR' | 'TRANSMITIENDO' | 'INACTIVO';
 
@@ -69,44 +61,6 @@ interface Equipo {
   instrument_id?: string;
 }
 
-interface Hl7Mensaje {
-  id: string;
-  equipo_id: string;
-  direccion: 'IN' | 'OUT';
-  mensaje_crudo: string;
-  exitoso: boolean;
-  sample_id?: string;
-  created_at: string;
-  error_detalle?: string;
-}
-
-interface MapeoPrueba {
-  id: string;
-  equipo_id: string;
-  codigo_equipo: string;
-  codigo_sistema: string;
-  activo: boolean;
-}
-
-interface EquipoAlerta {
-  id: string;
-  equipo_id?: string;
-  severidad: 'CRITICA' | 'ALTA' | 'MEDIA' | 'BAJA';
-  titulo: string;
-  mensaje?: string;
-  estado: 'ACTIVA' | 'RESUELTA' | 'IGNORADA';
-  created_at: string;
-}
-
-interface ReglaAutovalidacion {
-  id: string;
-  nombre: string;
-  tipo_regla: string;
-  accion: string;
-  activo: boolean;
-  prioridad: number;
-}
-
 interface DashboardResumen {
   equipos_online: number;
   equipos_offline: number;
@@ -115,10 +69,6 @@ interface DashboardResumen {
   alertas_criticas: number;
   codigos_sin_mapear: number;
 }
-
-// ============================================================
-// Mock helpers (reemplazar por supabase client real)
-// ============================================================
 
 const MOCK_RESUMEN: DashboardResumen = {
   equipos_online: 3,
@@ -161,7 +111,7 @@ const MOCK_EQUIPOS: Equipo[] = [
     rol: 'CLIENTE',
     timeout_segundos: 20,
     reintentos: 3,
-    guardar_mensaje__crudo: true,
+    guardar_mensaje_crudo: true,
     estado_actual: 'ONLINE',
     ultima_comunicacion: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
     metodo_deteccion: 'ESCANEO',
@@ -189,10 +139,6 @@ const MOCK_EQUIPOS: Equipo[] = [
     activo: true,
   },
 ];
-
-// ============================================================
-// Helpers visuales
-// ============================================================
 
 function tiempoRelativo(iso: string | null): string {
   if (!iso) return 'Nunca';
@@ -222,10 +168,6 @@ function EstadoBadge({ estado }: { estado: EquipoEstado }) {
     </span>
   );
 }
-
-// ============================================================
-// Sub-components
-// ============================================================
 
 function StatCard({ label, value, accent }: { label: string; value: string | number; accent?: string }) {
   return (
@@ -269,9 +211,7 @@ function EquipoCard({
       </div>
 
       {equipo.ultimo_error && (
-        <p className="text-[11px] text-red-600 bg-red-50 rounded-lg px-2 py-1 truncate">
-          {equipo.ultimo_error}
-        </p>
+        <p className="text-[11px] text-red-600 bg-red-50 rounded-lg px-2 py-1 truncate">{equipo.ultimo_error}</p>
       )}
 
       <div className="flex items-center gap-2 mt-auto pt-1">
@@ -299,10 +239,6 @@ function EquipoCard({
     </div>
   );
 }
-
-// ============================================================
-// Drawer de configuración
-// ============================================================
 
 function ConfigDrawer({
   equipo,
@@ -342,9 +278,7 @@ function ConfigDrawer({
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">
-            {equipo ? 'Configurar equipo' : 'Agregar equipo'}
-          </h2>
+          <h2 className="font-bold text-slate-900">{equipo ? 'Configurar equipo' : 'Agregar equipo'}</h2>
           <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100">
             <X className="w-4 h-4" />
           </button>
@@ -406,7 +340,7 @@ function ConfigDrawer({
               <select
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                 value={form.protocolo || 'HL7_MLLP'}
-                onChange={(e) => setForm({ ...form, protocolo: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, protocolo: e.target.value as Equipo['protocolo'] })}
               >
                 <option value="HL7_MLLP">HL7 MLLP</option>
                 <option value="ASTM">ASTM</option>
@@ -418,7 +352,7 @@ function ConfigDrawer({
               <select
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                 value={form.rol || 'CLIENTE'}
-                onChange={(e) => setForm({ ...form, rol: e.target.value as any })}
+                onChange={(e) => setForm({ ...form, rol: e.target.value as Equipo['rol'] })}
               >
                 <option value="CLIENTE">Cliente</option>
                 <option value="SERVIDOR">Servidor</option>
@@ -477,14 +411,10 @@ function ConfigDrawer({
   );
 }
 
-// ============================================================
-// Main Component
-// ============================================================
-
 type TabId = 'consola' | 'mapeo' | 'reglas' | 'alertas' | 'detectados';
 
 export default function EquiposLisView() {
-  const [equipos, setEquipos] = useState<Equipo[]>(MOCK_EQUIPOS);
+  const [equipos] = useState<Equipo[]>(MOCK_EQUIPOS);
   const [resumen] = useState<DashboardResumen>(MOCK_RESUMEN);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<TabId>('consola');
@@ -493,7 +423,6 @@ export default function EquiposLisView() {
   const [pingingId, setPingingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ title: string; message: string } | null>(null);
 
-  // Filtrado
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     if (!q) return equipos;
@@ -501,7 +430,7 @@ export default function EquiposLisView() {
       (e) =>
         e.nombre.toLowerCase().includes(q) ||
         e.ip.includes(q) ||
-        e.modelo.toLowerCase().includes(q)
+        e.modelo.toLowerCase().includes(q),
     );
   }, [equipos, search]);
 
@@ -512,23 +441,21 @@ export default function EquiposLisView() {
 
   const handlePing = async (id: string) => {
     setPingingId(id);
-    // Aquí llamarías a tu edge function / API de ping
     await new Promise((r) => setTimeout(r, 1200));
     setPingingId(null);
     showToast('Ping completado', 'El equipo respondió correctamente');
   };
 
   const handleSaveEquipo = (data: Partial<Equipo>) => {
-    // Aquí iría el insert/update a Supabase filtrando por laboratory_id
     showToast(
       data.id ? 'Equipo actualizado' : 'Equipo registrado',
-      `${data.nombre || 'Equipo'} guardado correctamente`
+      `${data.nombre || 'Equipo'} guardado correctamente`,
     );
     setConfigOpen(false);
     setSelectedEquipo(null);
   };
 
-  const tabs: { id: TabId; label: string; icon: any }[] = [
+  const tabs: { id: TabId; label: string; icon: typeof Terminal }[] = [
     { id: 'consola', label: 'Consola de tramas', icon: Terminal },
     { id: 'mapeo', label: 'Mapeo de pruebas', icon: List },
     { id: 'reglas', label: 'Reglas autovalidación', icon: ShieldCheck },
@@ -538,16 +465,13 @@ export default function EquiposLisView() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Cpu className="w-6 h-6 text-teal-600" />
             Equipos e Interfaces LIS
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Monitoreo, configuración y comunicación HL7/ASTM
-          </p>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Monitoreo, configuración y comunicación HL7/ASTM</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -570,7 +494,6 @@ export default function EquiposLisView() {
         </div>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <StatCard label="Online" value={resumen.equipos_online} accent="text-emerald-600" />
         <StatCard label="Offline / Error" value={resumen.equipos_offline} accent="text-red-600" />
@@ -580,7 +503,6 @@ export default function EquiposLisView() {
         <StatCard label="Sin mapear" value={resumen.codigos_sin_mapear} accent="text-amber-600" />
       </div>
 
-      {/* Search */}
       <div className="relative max-w-md">
         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
@@ -592,8 +514,6 @@ export default function EquiposLisView() {
         />
       </div>
 
-      {/* Equipos: Cards (mobile) / Table (desktop) */}
-      {/* Mobile cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:hidden gap-3">
         {filtered.map((eq) => (
           <EquipoCard
@@ -609,13 +529,10 @@ export default function EquiposLisView() {
           />
         ))}
         {filtered.length === 0 && (
-          <div className="col-span-full text-center py-12 text-slate-500 text-sm">
-            No se encontraron equipos con ese criterio.
-          </div>
+          <div className="col-span-full text-center py-12 text-slate-500 text-sm">No se encontraron equipos con ese criterio.</div>
         )}
       </div>
 
-      {/* Desktop table */}
       <div className="hidden lg:block bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <table className="w-full text-sm">
           <thead>
@@ -642,9 +559,7 @@ export default function EquiposLisView() {
                 <td className="px-4 py-3">
                   <EstadoBadge estado={eq.estado_actual} />
                 </td>
-                <td className="px-4 py-3 text-slate-500 text-xs">
-                  {tiempoRelativo(eq.ultima_comunicacion)}
-                </td>
+                <td className="px-4 py-3 text-slate-500 text-xs">{tiempoRelativo(eq.ultima_comunicacion)}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1.5">
                     <button
@@ -653,17 +568,9 @@ export default function EquiposLisView() {
                       className="p-2 rounded-lg hover:bg-slate-100 text-slate-600 disabled:opacity-50"
                       title="Ping"
                     >
-                      {pingingId === eq.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Zap className="w-4 h-4" />
-                      )}
+                      {pingingId === eq.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
                     </button>
-                    <button
-                      onClick={() => setActiveTab('consola')}
-                      className="p-2 rounded-lg hover:bg-slate-100 text-slate-600"
-                      title="Logs"
-                    >
+                    <button onClick={() => setActiveTab('consola')} className="p-2 rounded-lg hover:bg-slate-100 text-slate-600" title="Logs">
                       <Terminal className="w-4 h-4" />
                     </button>
                     <button
@@ -683,13 +590,10 @@ export default function EquiposLisView() {
           </tbody>
         </table>
         {filtered.length === 0 && (
-          <div className="text-center py-12 text-slate-500 text-sm">
-            No se encontraron equipos con ese criterio.
-          </div>
+          <div className="text-center py-12 text-slate-500 text-sm">No se encontraron equipos con ese criterio.</div>
         )}
       </div>
 
-      {/* Tabs */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="flex overflow-x-auto border-b border-slate-100 gap-0">
           {tabs.map((tab) => {
@@ -753,15 +657,12 @@ export default function EquiposLisView() {
             <div className="text-sm text-slate-500 text-center py-8">
               <Radar className="w-8 h-8 mx-auto mb-2 text-slate-300" />
               <p className="font-medium text-slate-700">Equipos detectados</p>
-              <p className="text-xs mt-1">
-                Resultados del escaneo de red y detección pasiva. Acción: Registrar equipo.
-              </p>
+              <p className="text-xs mt-1">Resultados del escaneo de red y detección pasiva. Acción: Registrar equipo.</p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Drawer configuración */}
       <ConfigDrawer
         equipo={selectedEquipo}
         open={configOpen}
@@ -772,7 +673,6 @@ export default function EquiposLisView() {
         onSave={handleSaveEquipo}
       />
 
-      {/* Toast */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 max-w-sm animate-in fade-in">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
