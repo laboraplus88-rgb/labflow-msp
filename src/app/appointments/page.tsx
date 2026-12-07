@@ -17,7 +17,7 @@ export default function AppointmentsPage() {
     <QueryClientProvider client={client}>
       <AppLayout
         title="Agenda de Citas de Toma de Muestras"
-        subtitle="Programación diaria, cupos, asistencia, reprogramación y estadísticas por edad"
+        subtitle="Programación diaria, semanal y mensual con control de cupos, asistencia, reprogramación y cancelación"
       >
         <Agenda />
       </AppLayout>
