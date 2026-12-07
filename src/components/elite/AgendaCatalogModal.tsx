@@ -32,7 +32,6 @@ export function AgendaCatalogModal({
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // create form
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [category, setCategory] = useState('Bioquímica');
@@ -51,7 +50,7 @@ export function AgendaCatalogModal({
       .select('id, code, name, category, price, active')
       .eq('laboratory_id', laboratoryId)
       .order('name');
-    setExams(((data as Exam[]) ?? []);
+    setExams((data as Exam[]) ?? []);
     setLoading(false);
   };
 
@@ -62,7 +61,9 @@ export function AgendaCatalogModal({
 
   const filtered = useMemo(() => {
     let list = exams;
-    if (cat !== 'Todas') list = list.filter((e) => (e.category ?? '').toLowerCase().includes(cat.toLowerCase().slice(0, 4)));
+    if (cat !== 'Todas') {
+      list = list.filter((e) => (e.category ?? '').toLowerCase().includes(cat.toLowerCase().slice(0, 4)));
+    }
     const term = q.trim().toLowerCase();
     if (term) list = list.filter((e) => e.name.toLowerCase().includes(term) || e.code.toLowerCase().includes(term));
     return list;
@@ -114,12 +115,10 @@ export function AgendaCatalogModal({
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <h2 className="text-base font-bold text-slate-900">
               Catálogo General de Exámenes y Disponibilidad del Laboratorio
             </h2>
-            <p className="text-xs text-slate-500">
-              Implementa nuevas pruebas, configura disponibilidad en tiempo real
-            </p>
+            <p className="text-xs text-slate-500">Implementa nuevas pruebas, configura disponibilidad en tiempo real</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -139,7 +138,7 @@ export function AgendaCatalogModal({
         <div className="overflow-y-auto p-5">
           {showCreate ? (
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-900">+ Implementar Nuevo Examen en el Catálogo del Laboratorio</p>
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                   <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -147,7 +146,7 @@ export function AgendaCatalogModal({
                 </label>
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
-                <input className="rounded-lg border border-slate-200 px-3 py-2 text-sm sm:col-span-1" placeholder="Nombre del Examen *" value={name} onChange={(e) => setName(e.target.value)} />
+                <input className="rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Nombre del Examen *" value={name} onChange={(e) => setName(e.target.value)} />
                 <input className="rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Código Interno *" value={code} onChange={(e) => setCode(e.target.value)} />
                 <select className="rounded-lg border border-slate-200 px-3 py-2 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
                   {CATEGORIES.filter((c) => c !== 'Todas').map((c) => (
@@ -176,7 +175,6 @@ export function AgendaCatalogModal({
                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">Activos ({activeCount})</span>
                 <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">No Disponibles ({inactiveCount})</span>
               </div>
-
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <label className="flex min-w-[160px] flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
                   <Search className="h-4 w-4 text-slate-400" />
@@ -184,20 +182,13 @@ export function AgendaCatalogModal({
                 </label>
                 <div className="flex flex-wrap gap-1">
                   {CATEGORIES.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setCat(c)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                        cat === c ? 'bg-slate-900 text-white' : 'border border-slate-200 text-slate-600'
-                      }`}
-                    >
+                    <button key={c} type="button" onClick={() => setCat(c)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${cat === c ? 'bg-slate-900 text-white' : 'border border-slate-200 text-slate-600'}`}>
                       {c}
                     </button>
                   ))}
                 </div>
               </div>
-
               {loading ? (
                 <p className="py-8 text-center text-sm text-slate-500">Cargando catálogo…</p>
               ) : (
@@ -211,22 +202,13 @@ export function AgendaCatalogModal({
                         </p>
                         <p className="font-semibold text-slate-900">{ex.name}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleActive(ex)}
-                        className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
-                          ex.active
-                            ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : 'border border-slate-200 bg-slate-50 text-slate-500'
-                        }`}
-                      >
+                      <button type="button" onClick={() => toggleActive(ex)}
+                        className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${ex.active ? 'border border-emerald-200 bg-emerald-50 text-emerald-700' : 'border border-slate-200 bg-slate-50 text-slate-500'}`}>
                         {ex.active ? 'Se está haciendo' : 'No disponible'}
                       </button>
                     </li>
                   ))}
-                  {filtered.length === 0 && (
-                    <li className="py-8 text-center text-sm text-slate-400">Sin exámenes en este filtro.</li>
-                  )}
+                  {filtered.length === 0 && <li className="py-8 text-center text-sm text-slate-400">Sin exámenes en este filtro.</li>}
                 </ul>
               )}
               {msg && !showCreate && <p className="mt-2 text-sm text-emerald-600">{msg}</p>}
