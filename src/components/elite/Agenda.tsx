@@ -28,6 +28,7 @@ import {
   useCrearCita,
   useCupos,
   useRecursos,
+  useSetCupo,
   type ApptPriority,
   type ApptStatus,
   type Cita,
@@ -36,6 +37,8 @@ import { AgendaStats } from './AgendaStats';
 import { CancelarDialog, CupoDialog, ReprogramarDialog } from './AgendaDialogs';
 import { createClient } from '@/lib/supabase/client';
 import { AgendaPatientPanel } from './AgendaPatientPanel';
+import { AgendaEliteHero } from './AgendaEliteHero';
+import { AgendaCatalogModal } from './AgendaCatalogModal';
 
 type ViewMode = 'day' | 'week' | 'month';
 type ListFilter = 'all' | 'scheduled' | 'completed' | 'no_show';
@@ -105,6 +108,7 @@ export function Agenda() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<'lista' | 'stats'>('lista');
   const [showCupo, setShowCupo] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(false);
   const [reprog, setReprog] = useState<Cita | null>(null);
   const [cancel, setCancel] = useState<Cita | null>(null);
 
@@ -131,6 +135,7 @@ export function Agenda() {
   const { data: found = [] } = useBuscarPacientes(search, labId);
   const cambiar = useCambiarEstado();
   const crear = useCrearCita();
+  const setCupoMut = useSetCupo();
 
   useEffect(() => {
     if (!labId) return;
@@ -182,16 +187,6 @@ export function Agenda() {
   useEffect(() => {
     if (selectedId && !citas.some((c) => c.id === selectedId)) setSelectedId(null);
   }, [citas, selectedId]);
-
-  const attended = dayList.filter((c) => c.status === 'completed');
-  const noShow = dayList.filter((c) => c.status === 'no_show');
-  const denom = attended.length + noShow.length;
-  const attendancePct = denom > 0 ? Math.round((attended.length / denom) * 100) : null;
-  const ageCounts = useMemo(() => {
-    const map: Record<string, number> = { '0-17': 0, '18-35': 0, '36-59': 0, '60+': 0, unknown: 0 };
-    for (const c of dayList.filter((x) => x.status !== 'cancelled')) map[ageGroup(c.patient_age)] += 1;
-    return map;
-  }, [dayList]);
 
   const first = new Date(cursor.y, cursor.m - 1, 1);
   const startPad = first.getDay();
@@ -293,35 +288,32 @@ export function Agenda() {
 
   return (
     <div className="space-y-4">
-      <section className="overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950 p-4 text-slate-100 shadow-lg sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-300/90">Agenda · Toma de muestra</p>
-            <h2 className="text-lg font-bold">Agenda de Citas</h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setShowCupo(true)} className="rounded-lg bg-teal-500 px-3 py-1 text-sm font-bold text-white">Cupo {cupo ?? '—'}</button>
-            <button type="button" onClick={() => setShowCupo(true)} className="rounded-lg border border-white/15 p-1.5 text-slate-300" aria-label="Configurar cupo"><Settings2 className="h-3.5 w-3.5" /></button>
-            <div className="ml-1 flex rounded-lg border border-white/10 bg-white/5 p-0.5 text-[11px] font-semibold">
-              <button type="button" onClick={() => setTab('lista')} className={`rounded-md px-2 py-1 ${tab === 'lista' ? 'bg-white text-slate-900' : 'text-slate-300'}`}>Operación</button>
-              <button type="button" onClick={() => setTab('stats')} className={`rounded-md px-2 py-1 ${tab === 'stats' ? 'bg-white text-slate-900' : 'text-slate-300'}`}>Stats</button>
-            </div>
-          </div>
+      <AgendaEliteHero
+        citas={citas}
+        day={day}
+        monthKey={`${cursor.y}-${String(cursor.m).padStart(2, '0')}`}
+        cupo={cupo}
+        onChangeCupo={(n) => {
+          void setCupoMut.mutateAsync({ fecha: day, max: n });
+        }}
+        onOpenCatalog={() => setShowCatalog(true)}
+      />
+
+      <div className="flex items-center gap-2">
+        <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+          <button type="button" onClick={() => setTab('lista')} className={`rounded-md px-2 py-1 ${tab === 'lista' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Operación</button>
+          <button type="button" onClick={() => setTab('stats')} className={`rounded-md px-2 py-1 ${tab === 'stats' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Stats extra</button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-300">
-          <span>Asistencia día: {attendancePct != null ? `${attendancePct}%` : '—'}</span>
-          <span>Atendidos: {attended.length}</span>
-          <span>No asistió: {noShow.length}</span>
-          <span>Edades: {AGE_GROUPS.filter((g) => g.id !== 'unknown').map((g) => `${g.label}:${ageCounts[g.id]}`).join(' ')}</span>
-        </div>
-      </section>
+        <button type="button" onClick={() => setShowCatalog(true)} className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-[11px] font-semibold text-teal-800">
+          Catálogo de exámenes
+        </button>
+      </div>
 
       {tab === 'stats' ? (
         <AgendaStats citas={citas} day={day} />
       ) : (
         <div className="grid gap-4 xl:grid-cols-[1.2fr_0.9fr]">
           <div className="space-y-3">
-            {/* LISTA ARRIBA */}
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">{listTitle}</h3>
@@ -388,7 +380,6 @@ export function Agenda() {
               )}
             </section>
 
-            {/* FECHA SELECCIONADA DEBAJO */}
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -469,7 +460,7 @@ export function Agenda() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><CalendarDays className="h-4 w-4 text-teal-600" /> Agendar Cita de Toma de Muestra</h3>
-                  <p className="text-xs text-slate-500">Selecciona o crea paciente del laboratorio · fecha {day}</p>
+                  <p className="text-xs text-slate-500">Selecciona o crea paciente · fecha {day}</p>
                 </div>
                 <button type="button" onClick={() => setShowNewPatient((v) => !v)}
                   className="inline-flex shrink-0 items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
@@ -481,7 +472,7 @@ export function Agenda() {
                   <span className="text-xs font-medium text-slate-600">Buscar Paciente (Nombre, Cédula o HCE)</span>
                   <div className="relative mt-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-teal-500" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ej. 0704589214 o nombre del paciente…" />
+                    <input className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-teal-500" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ej. 0704589214 o nombre…" />
                   </div>
                 </label>
                 {found.length > 0 && (
@@ -559,7 +550,7 @@ export function Agenda() {
                 )}
                 <label className="block text-xs">
                   <span className="text-slate-600">Observaciones de Toma / Ayuno</span>
-                  <textarea className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-teal-500" rows={2} placeholder="Ej. Ayuno 10h, tubo lila y amarillo…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                  <textarea className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-teal-500" rows={2} placeholder="Ej. Ayuno 10h…" value={notes} onChange={(e) => setNotes(e.target.value)} />
                 </label>
                 {formMsg && <p className={`text-sm ${/agendada|guardado/i.test(formMsg) ? 'text-emerald-600' : 'text-rose-600'}`}>{formMsg}</p>}
                 <button type="button" disabled={crear.isPending || !name.trim() || full} onClick={onConfirmCita}
@@ -573,6 +564,7 @@ export function Agenda() {
         </div>
       )}
 
+      {showCatalog && <AgendaCatalogModal laboratoryId={labId} onClose={() => setShowCatalog(false)} />}
       {showCupo && <CupoDialog day={day} current={cupo} hasDayValue={cupos.some((c) => c.fecha === day)} onClose={() => setShowCupo(false)} />}
       {reprog && <ReprogramarDialog cita={reprog} recursos={recursos} onClose={() => setReprog(null)} />}
       {cancel && <CancelarDialog cita={cancel} onClose={() => setCancel(null)} />}
