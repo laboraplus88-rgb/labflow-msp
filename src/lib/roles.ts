@@ -30,6 +30,7 @@ export const ROUTE_ACCESS: { prefix: string; roles: AppRole[] }[] = [
   { prefix: "/admin-global", roles: ["superadmin"] },
   { prefix: "/admin-lab", roles: ["jefa", "superadmin"] },
   { prefix: "/doctor", roles: ["medico", "superadmin"] },
+  { prefix: "/portal-medico", roles: ["medico", "superadmin"] },
   {
     prefix: "/billing",
     roles: ["jefa", "tecnologo", "toma"],
@@ -62,6 +63,18 @@ export const ROUTE_ACCESS: { prefix: string; roles: AppRole[] }[] = [
     prefix: "/report",
     roles: ["jefa", "tecnologo", "toma", "medico", "superadmin"],
   },
+  {
+    prefix: "/dashboard",
+    roles: ["jefa", "tecnologo", "toma", "superadmin"],
+  },
+  {
+    prefix: "/flujo",
+    roles: ["jefa", "tecnologo", "superadmin"],
+  },
+  {
+    prefix: "/equipos",
+    roles: ["jefa", "tecnologo", "superadmin"],
+  },
 ];
 
 export function isAppRole(value: string | null | undefined): value is AppRole {
@@ -84,12 +97,12 @@ export function defaultHomeForRole(role: AppRole | null): string {
     case "superadmin":
       return "/admin-global";
     case "jefa":
-      return "/admin-lab";
+      return "/dashboard";
     case "medico":
       return "/doctor";
     case "tecnologo":
     case "toma":
-      return "/test-processing-workflow";
+      return "/dashboard";
     default:
       return "/";
   }

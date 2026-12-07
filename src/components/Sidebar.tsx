@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   ClipboardList, FlaskConical, BarChart3, LogOut, ChevronsLeft, ChevronsRight,
   X, UserSearch, Building2, Users, LayoutDashboard, Package, Receipt, CalendarDays, ShieldCheck,
+  GitBranch, Cpu,
 } from 'lucide-react';
 import AppLogo from '@/components/ui/AppLogo';
 import Tooltip from '@/components/ui/Tooltip';
@@ -24,6 +25,9 @@ const ITEM_ROLES: Record<string, string[]> = {
   '/billing': ['jefa', 'tecnologo', 'toma'],
   '/appointments': ['jefa', 'tecnologo', 'toma', 'medico'],
   '/qc': ['jefa', 'tecnologo'],
+  '/dashboard': ['jefa', 'tecnologo', 'toma'],
+  '/flujo': ['jefa', 'tecnologo'],
+  '/equipos': ['jefa', 'tecnologo'],
 };
 
 const DOCTOR_NAV = [
@@ -42,10 +46,13 @@ const NAV = [
   {
     group: 'Operacion',
     items: [
+      { href: '/dashboard', label: 'Dashboard operativo', icon: LayoutDashboard },
       { href: '/exam-request-sample-collection', label: 'Solicitud y toma', icon: ClipboardList },
       { href: '/test-processing-workflow', label: 'Procesamiento', icon: FlaskConical },
+      { href: '/flujo', label: 'Flujo analítico', icon: GitBranch },
       { href: '/patient-history', label: 'Historial paciente', icon: UserSearch },
       { href: '/appointments', label: 'Agenda y citas', icon: CalendarDays },
+      { href: '/equipos', label: 'Equipos LIS', icon: Cpu },
     ],
   },
   {

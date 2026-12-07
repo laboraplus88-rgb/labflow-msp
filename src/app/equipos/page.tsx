@@ -1,9 +1,14 @@
+import React from 'react';
+import AppLayout from '@/components/AppLayout';
 import EquiposLisView from './components/EquiposLisView';
 
 export default function EquiposPage() {
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
+    <AppLayout
+      title="Equipos e Interfaces LIS"
+      subtitle="Monitoreo, configuración y comunicación HL7/ASTM"
+    >
       <EquiposLisView />
-    </div>
+    </AppLayout>
   );
 }
