@@ -115,6 +115,20 @@ function calcAge(birth: string | null): number | null {
   return age < 0 ? null : age;
 }
 
+async function myLaboratoryId(supabase: ReturnType<typeof createClient>): Promise<string | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase.from('profiles').select('laboratory_id').eq('id', user.id).maybeSingle();
+  return (data as { laboratory_id?: string | null } | null)?.laboratory_id ?? null;
+}
+
+function isMissingRpc(err: { message?: string; code?: string } | null): boolean {
+  if (!err?.message) return false;
+  return /could not find the function|schema cache|does not exist/i.test(err.message);
+}
+
 export function useCitasMes(laboratoryId: string | null, year: number, month: number, enabled = true) {
   return useQuery({
     queryKey: ['elite', 'citas-mes', laboratoryId, year, month],
@@ -123,35 +137,72 @@ export function useCitasMes(laboratoryId: string | null, year: number, month: nu
       const supabase = createClient();
       const from = new Date(year, month - 1, 1);
       const to = new Date(year, month, 1);
+
+      // Prefer schema con patient_cedula + appointment_resources (despliegue actual)
       let q = supabase
         .from('appointments')
         .select(
-          'id, laboratory_id, patient_id, patient_name, patient_document, patient_phone, scheduled_at, duration_minutes, status, priority, notes, slot_label, resource_id, created_at, patient:patients(fecha_nacimiento), resource:resources(name)',
+          'id, laboratory_id, patient_id, patient_name, patient_cedula, patient_phone, scheduled_at, duration_minutes, status, priority, notes, resource_id, created_at, appointment_resources(name)',
         )
         .gte('scheduled_at', from.toISOString())
         .lt('scheduled_at', to.toISOString())
         .order('scheduled_at');
       if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
       const { data, error } = await q;
-      if (error) throw error;
-      return ((data ?? []) as any[]).map((r) => {
-        const pat = Array.isArray(r.patient) ? r.patient[0] : r.patient;
-        const res = Array.isArray(r.resource) ? r.resource[0] : r.resource;
-        return {
+
+      if (error) {
+        // Fallback columnas alternativas
+        let q2 = supabase
+          .from('appointments')
+          .select(
+            'id, laboratory_id, patient_id, patient_name, patient_document, patient_phone, scheduled_at, duration_minutes, status, priority, notes, slot_label, resource_id, created_at',
+          )
+          .gte('scheduled_at', from.toISOString())
+          .lt('scheduled_at', to.toISOString())
+          .order('scheduled_at');
+        if (laboratoryId) q2 = q2.eq('laboratory_id', laboratoryId);
+        const r2 = await q2;
+        if (r2.error) throw r2.error;
+        return ((r2.data ?? []) as any[]).map((r) => ({
           id: r.id,
           laboratory_id: r.laboratory_id,
           patient_id: r.patient_id,
           patient_name: r.patient_name,
-          patient_document: r.patient_document,
+          patient_document: r.patient_document ?? null,
           patient_phone: r.patient_phone,
-          patient_age: calcAge(pat?.fecha_nacimiento ?? null),
+          patient_age: null,
           scheduled_at: r.scheduled_at,
           day: dayKey(new Date(r.scheduled_at)),
           duration_minutes: r.duration_minutes,
           status: r.status,
           priority: r.priority,
           notes: r.notes,
-          slot_label: r.slot_label,
+          slot_label: r.slot_label ?? null,
+          resource_id: r.resource_id,
+          resource_name: null,
+          created_at: r.created_at,
+        })) as Cita[];
+      }
+
+      return ((data ?? []) as any[]).map((r) => {
+        const res = Array.isArray(r.appointment_resources)
+          ? r.appointment_resources[0]
+          : r.appointment_resources;
+        return {
+          id: r.id,
+          laboratory_id: r.laboratory_id,
+          patient_id: r.patient_id,
+          patient_name: r.patient_name,
+          patient_document: r.patient_cedula ?? null,
+          patient_phone: r.patient_phone,
+          patient_age: null,
+          scheduled_at: r.scheduled_at,
+          day: dayKey(new Date(r.scheduled_at)),
+          duration_minutes: r.duration_minutes,
+          status: r.status,
+          priority: r.priority,
+          notes: r.notes,
+          slot_label: null,
           resource_id: r.resource_id,
           resource_name: res?.name ?? null,
           created_at: r.created_at,
@@ -167,7 +218,12 @@ export function useRecursos(laboratoryId: string | null, enabled = true) {
     enabled: enabled && !!laboratoryId,
     queryFn: async (): Promise<Recurso[]> => {
       const supabase = createClient();
-      let q = supabase.from('resources').select('id, name, resource_type').order('name');
+      // Tabla real del despliegue: appointment_resources
+      let q = supabase
+        .from('appointment_resources')
+        .select('id, name, resource_type')
+        .eq('active', true)
+        .order('name');
       if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
       const { data, error } = await q;
       if (error) return [];
@@ -220,7 +276,9 @@ export function useBuscarPacientes(term: string, laboratoryId: string | null) {
       return ((data ?? []) as any[]).map((p) => ({
         id: p.id,
         cedula: p.cedula ?? '',
-        nombre: [p.apellido_paterno, p.apellido_materno, p.primer_nombre, p.segundo_nombre].filter(Boolean).join(' '),
+        nombre: [p.apellido_paterno, p.apellido_materno, p.primer_nombre, p.segundo_nombre]
+          .filter(Boolean)
+          .join(' '),
         edad: calcAge(p.fecha_nacimiento),
       }));
     },
@@ -235,7 +293,9 @@ export function useEspera(laboratoryId: string | null, enabled = true) {
       const supabase = createClient();
       let q = supabase
         .from('appointment_waitlist')
-        .select('id, laboratory_id, patient_name, patient_document, patient_phone, preferred_date, notes, status, created_at')
+        .select(
+          'id, laboratory_id, patient_name, patient_document, patient_phone, preferred_date, notes, status, created_at',
+        )
         .order('created_at', { ascending: false });
       if (laboratoryId) q = q.eq('laboratory_id', laboratoryId);
       const { data, error } = await q;
@@ -257,24 +317,80 @@ export interface NuevaCita {
   resourceId?: string | null;
 }
 
+/** Crea cita: intenta RPC; si no existe en el schema, insert directo (RLS por laboratory_id). */
 export function useCrearCita() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: NuevaCita) => {
       const supabase = createClient();
-      const { data, error } = await supabase.rpc('appointment_create', {
+
+      // 1) RPC canónica (si está desplegada)
+      const rpc = await supabase.rpc('appointment_create', {
+        p_scheduled_at: v.scheduledAt,
+        p_duration_minutes: 15,
+        p_resource_id: v.resourceId ?? null,
         p_patient_id: v.patientId ?? null,
         p_patient_name: v.patientName,
-        p_patient_document: v.patientDocument ?? null,
+        p_patient_cedula: v.patientDocument ?? null,
         p_patient_phone: v.patientPhone ?? null,
-        p_scheduled_at: v.scheduledAt,
         p_priority: v.priority ?? 'normal',
+        p_program_name: null,
         p_notes: v.notes ?? null,
-        p_slot_label: v.slotLabel ?? null,
-        p_resource_id: v.resourceId ?? null,
+        p_preparation_notes: null,
+        p_exam_request_id: null,
       });
-      if (error) throw error;
-      return data;
+
+      if (!rpc.error) return rpc.data;
+
+      // 2) RPC alternativa (firma elite)
+      if (isMissingRpc(rpc.error)) {
+        const rpc2 = await supabase.rpc('appointment_create', {
+          p_patient_id: v.patientId ?? null,
+          p_patient_name: v.patientName,
+          p_patient_document: v.patientDocument ?? null,
+          p_patient_phone: v.patientPhone ?? null,
+          p_scheduled_at: v.scheduledAt,
+          p_priority: v.priority ?? 'normal',
+          p_notes: v.notes ?? null,
+          p_slot_label: v.slotLabel ?? null,
+          p_resource_id: v.resourceId ?? null,
+        });
+        if (!rpc2.error) return rpc2.data;
+      } else {
+        throw rpc.error;
+      }
+
+      // 3) Insert directo — requiere política RLS de INSERT en appointments
+      const labId = await myLaboratoryId(supabase);
+      if (!labId) throw new Error('No se pudo resolver laboratory_id del usuario.');
+
+      const row = {
+        laboratory_id: labId,
+        patient_id: v.patientId ?? null,
+        patient_name: v.patientName,
+        patient_cedula: v.patientDocument ?? null,
+        patient_phone: v.patientPhone ?? null,
+        scheduled_at: v.scheduledAt,
+        duration_minutes: 15,
+        status: 'scheduled' as const,
+        priority: v.priority ?? 'normal',
+        notes: v.notes ?? null,
+        resource_id: v.resourceId ?? null,
+      };
+
+      const ins = await supabase.from('appointments').insert(row).select('id').single();
+      if (ins.error) {
+        // Último intento con patient_document en lugar de patient_cedula
+        const { patient_cedula, ...rest } = row as any;
+        const ins2 = await supabase
+          .from('appointments')
+          .insert({ ...rest, patient_document: patient_cedula })
+          .select('id')
+          .single();
+        if (ins2.error) throw ins2.error;
+        return ins2.data;
+      }
+      return ins.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
   });
@@ -283,16 +399,34 @@ export function useCrearCita() {
 export function useReprogramar() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { id: string; scheduledAt: string; slotLabel?: string | null; resourceId?: string | null }) => {
+    mutationFn: async (v: {
+      id: string;
+      scheduledAt: string;
+      slotLabel?: string | null;
+      resourceId?: string | null;
+    }) => {
       const supabase = createClient();
-      const { data, error } = await supabase.rpc('appointment_reschedule', {
-        p_id: v.id,
+      const rpc = await supabase.rpc('appointment_reschedule', {
+        p_appointment_id: v.id,
         p_scheduled_at: v.scheduledAt,
-        p_slot_label: v.slotLabel ?? null,
         p_resource_id: v.resourceId ?? null,
+        p_duration_minutes: null,
       });
-      if (error) throw error;
-      return data;
+      if (!rpc.error) return rpc.data;
+
+      if (isMissingRpc(rpc.error)) {
+        const { error } = await supabase
+          .from('appointments')
+          .update({
+            scheduled_at: v.scheduledAt,
+            resource_id: v.resourceId ?? null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', v.id);
+        if (error) throw error;
+        return true;
+      }
+      throw rpc.error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
   });
@@ -302,9 +436,22 @@ export function useCancelarCita() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { data, error } = await createClient().rpc('appointment_cancel', { p_id: id });
-      if (error) throw error;
-      return data;
+      const supabase = createClient();
+      const rpc = await supabase.rpc('appointment_cancel', {
+        p_appointment_id: id,
+        p_reason: null,
+      });
+      if (!rpc.error) return rpc.data;
+
+      if (isMissingRpc(rpc.error)) {
+        const { error } = await supabase
+          .from('appointments')
+          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+          .eq('id', id);
+        if (error) throw error;
+        return true;
+      }
+      throw rpc.error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
   });
@@ -328,12 +475,28 @@ export function useSetCupo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { fecha: string | null; max: number }) => {
-      const { data, error } = await createClient().rpc('agenda_set_capacity', {
+      const supabase = createClient();
+      const rpc = await supabase.rpc('agenda_set_capacity', {
         p_fecha: v.fecha,
         p_max: v.max,
       });
-      if (error) throw error;
-      return data;
+      if (!rpc.error) return rpc.data;
+
+      if (isMissingRpc(rpc.error)) {
+        const labId = await myLaboratoryId(supabase);
+        if (!labId) throw new Error('No se pudo resolver laboratory_id.');
+        const { error } = await supabase.from('agenda_capacidad').upsert(
+          {
+            laboratory_id: labId,
+            fecha: v.fecha,
+            max_citas: v.max,
+          },
+          { onConflict: 'laboratory_id,fecha' },
+        );
+        if (error) throw error;
+        return true;
+      }
+      throw rpc.error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
   });
