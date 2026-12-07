@@ -138,7 +138,6 @@ export function useCitasMes(laboratoryId: string | null, year: number, month: nu
       const from = new Date(year, month - 1, 1);
       const to = new Date(year, month, 1);
 
-      // Prefer schema con patient_cedula + appointment_resources (despliegue actual)
       let q = supabase
         .from('appointments')
         .select(
@@ -151,7 +150,6 @@ export function useCitasMes(laboratoryId: string | null, year: number, month: nu
       const { data, error } = await q;
 
       if (error) {
-        // Fallback columnas alternativas
         let q2 = supabase
           .from('appointments')
           .select(
@@ -218,7 +216,6 @@ export function useRecursos(laboratoryId: string | null, enabled = true) {
     enabled: enabled && !!laboratoryId,
     queryFn: async (): Promise<Recurso[]> => {
       const supabase = createClient();
-      // Tabla real del despliegue: appointment_resources
       let q = supabase
         .from('appointment_resources')
         .select('id, name, resource_type')
@@ -247,8 +244,15 @@ export function useCupos(laboratoryId: string | null, enabled = true) {
   });
 }
 
-export function capacityFor(cupos: Cupo[], day: string): number | null {
-  return cupos.find((c) => c.fecha === day)?.max ?? cupos.find((c) => c.fecha === null)?.max ?? null;
+/** Cupo del día: prioridad fecha exacta → global (fecha null) → default 6 */
+export const DEFAULT_CUPO = 6;
+
+export function capacityFor(cupos: Cupo[], day: string): number {
+  const dayMax = cupos.find((c) => c.fecha === day)?.max;
+  if (dayMax != null && Number.isFinite(dayMax)) return dayMax;
+  const globalMax = cupos.find((c) => c.fecha === null)?.max;
+  if (globalMax != null && Number.isFinite(globalMax)) return globalMax;
+  return DEFAULT_CUPO;
 }
 
 export function useBuscarPacientes(term: string, laboratoryId: string | null) {
@@ -324,7 +328,6 @@ export function useCrearCita() {
     mutationFn: async (v: NuevaCita) => {
       const supabase = createClient();
 
-      // 1) RPC canónica (si está desplegada)
       const rpc = await supabase.rpc('appointment_create', {
         p_scheduled_at: v.scheduledAt,
         p_duration_minutes: 15,
@@ -342,7 +345,6 @@ export function useCrearCita() {
 
       if (!rpc.error) return rpc.data;
 
-      // 2) RPC alternativa (firma elite)
       if (isMissingRpc(rpc.error)) {
         const rpc2 = await supabase.rpc('appointment_create', {
           p_patient_id: v.patientId ?? null,
@@ -360,7 +362,6 @@ export function useCrearCita() {
         throw rpc.error;
       }
 
-      // 3) Insert directo — requiere política RLS de INSERT en appointments
       const labId = await myLaboratoryId(supabase);
       if (!labId) throw new Error('No se pudo resolver laboratory_id del usuario.');
 
@@ -380,7 +381,6 @@ export function useCrearCita() {
 
       const ins = await supabase.from('appointments').insert(row).select('id').single();
       if (ins.error) {
-        // Último intento con patient_document en lugar de patient_cedula
         const { patient_cedula, ...rest } = row as any;
         const ins2 = await supabase
           .from('appointments')
@@ -476,29 +476,55 @@ export function useSetCupo() {
   return useMutation({
     mutationFn: async (v: { fecha: string | null; max: number }) => {
       const supabase = createClient();
+      const max = Math.max(1, Math.min(200, Math.floor(Number(v.max) || 1)));
+      const fecha = v.fecha;
+
+      // 1) RPC si existe
       const rpc = await supabase.rpc('agenda_set_capacity', {
-        p_fecha: v.fecha,
-        p_max: v.max,
+        p_fecha: fecha,
+        p_max: max,
       });
       if (!rpc.error) return rpc.data;
 
-      if (isMissingRpc(rpc.error)) {
-        const labId = await myLaboratoryId(supabase);
-        if (!labId) throw new Error('No se pudo resolver laboratory_id.');
-        const { error } = await supabase.from('agenda_capacidad').upsert(
-          {
-            laboratory_id: labId,
-            fecha: v.fecha,
-            max_citas: v.max,
-          },
-          { onConflict: 'laboratory_id,fecha' },
-        );
-        if (error) throw error;
-        return true;
+      if (!isMissingRpc(rpc.error)) {
+        console.warn('agenda_set_capacity:', rpc.error.message);
       }
-      throw rpc.error;
+
+      // 2) Upsert / update directo en agenda_capacidad
+      const labId = await myLaboratoryId(supabase);
+      if (!labId) throw new Error('No se pudo resolver laboratory_id del usuario.');
+
+      const up = await supabase.from('agenda_capacidad').upsert(
+        {
+          laboratory_id: labId,
+          fecha,
+          max_citas: max,
+        },
+        { onConflict: 'laboratory_id,fecha' },
+      );
+      if (!up.error) return true;
+
+      // 3) Update por lab+fecha; si no hay filas, insert
+      let q = supabase
+        .from('agenda_capacidad')
+        .update({ max_citas: max })
+        .eq('laboratory_id', labId);
+      q = fecha == null ? q.is('fecha', null) : q.eq('fecha', fecha);
+      const upd = await q.select('id');
+      if (!upd.error && (upd.data?.length ?? 0) > 0) return true;
+
+      const ins = await supabase.from('agenda_capacidad').insert({
+        laboratory_id: labId,
+        fecha,
+        max_citas: max,
+      });
+      if (ins.error) throw ins.error;
+      return true;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['elite'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['elite', 'cupos'] });
+      void qc.invalidateQueries({ queryKey: ['elite'] });
+    },
   });
 }
 
