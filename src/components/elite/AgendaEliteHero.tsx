@@ -24,15 +24,16 @@ export function AgendaEliteHero({
 }: {
   citas: Cita[];
   day: string;
-  monthKey: string; // YYYY-MM
+  monthKey: string;
   cupo: number | null;
-  onChangeCupo: (next: number) => void;
+  onChangeCupo: (next: number) => void | Promise<void>;
   onOpenCatalog: () => void;
 }) {
   const [tab, setTab] = useState<StatsTab>('overview');
   const [scope, setScope] = useState<Scope>('day');
   const [ageFilter, setAgeFilter] = useState<'all' | Exclude<AgeGroupId, 'unknown'>>('all');
   const [q, setQ] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const scoped = useMemo(() => {
     return citas.filter((c) => {
@@ -122,12 +123,20 @@ export function AgendaEliteHero({
             </button>
             <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Pacientes Máx. por Día</p>
-              <p className="text-[10px] text-slate-500">Capacidad diaria ({day})</p>
+              <p className="text-[10px] text-slate-500">Capacidad diaria del {day}</p>
               <div className="mt-1 flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onChangeCupo(Math.max(1, cupoVal - 1))}
-                  className="rounded-lg border border-white/15 p-1.5 text-slate-200 hover:bg-white/10"
+                  disabled={saving || cupoVal <= 1}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await Promise.resolve(onChangeCupo(Math.max(1, cupoVal - 1)));
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="rounded-lg border border-white/15 p-1.5 text-slate-200 hover:bg-white/10 disabled:opacity-40"
                   aria-label="Disminuir cupo"
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -135,8 +144,16 @@ export function AgendaEliteHero({
                 <span className="min-w-[2rem] text-center text-lg font-bold text-teal-300">{cupoVal}</span>
                 <button
                   type="button"
-                  onClick={() => onChangeCupo(cupoVal + 1)}
-                  className="rounded-lg bg-teal-500 p-1.5 text-white hover:bg-teal-400"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await Promise.resolve(onChangeCupo(cupoVal + 1));
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="rounded-lg bg-teal-500 p-1.5 text-white hover:bg-teal-400 disabled:opacity-40"
                   aria-label="Aumentar cupo"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -146,7 +163,6 @@ export function AgendaEliteHero({
           </div>
         </div>
 
-        {/* KPI cards */}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi
             label="Tasa de asistencia efectiva"
@@ -169,22 +185,14 @@ export function AgendaEliteHero({
             accent="text-rose-300"
           />
           <button type="button" onClick={() => setTab('ages')} className="text-left">
-            <Kpi
-              label="Reporte por edades"
-              value="4 Grupos"
-              hint="0-17 · 18-35 · 36-59 · 60+"
-              accent="text-sky-300"
-            />
+            <Kpi label="Reporte por edades" value="4 Grupos" hint="0-17 · 18-35 · 36-59 · 60+" accent="text-sky-300" />
           </button>
         </div>
 
-        {/* Centro estadístico */}
         <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-teal-300/90">
-                Centro Estadístico Élite
-              </span>
+              <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-teal-300/90">Centro Estadístico Élite</span>
               {(
                 [
                   ['overview', 'Resumen Seleccionable'],
@@ -197,9 +205,7 @@ export function AgendaEliteHero({
                   type="button"
                   onClick={() => setTab(id)}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    tab === id
-                      ? 'bg-teal-500 text-white'
-                      : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                    tab === id ? 'bg-teal-500 text-white' : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                   }`}
                 >
                   {label}
@@ -346,9 +352,7 @@ export function AgendaEliteHero({
                             {new Date(c.scheduled_at).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
                           </p>
                         </div>
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300">
-                          ✓ Atendido
-                        </span>
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300">✓ Atendido</span>
                       </li>
                     );
                   })}
