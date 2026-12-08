@@ -17,12 +17,38 @@ export interface Paciente {
   direccion: string | null;
   laboratory_id?: string | null;
   created_at?: string;
+  alergias?: string | null;
+  seguro?: string | null;
+  historia_clinica?: string | null;
+  grupo_sanguineo?: string | null;
+  patologias?: string | null;
+  medicacion?: string | null;
+  ordenes_count?: number;
 }
 
-export type PacienteInput = Omit<Paciente, 'id' | 'created_at'>;
+export type PacienteInput = Omit<Paciente, 'id' | 'created_at' | 'ordenes_count'>;
 
-export const nombreCompleto = (p: Pick<Paciente, 'apellido_paterno' | 'apellido_materno' | 'primer_nombre' | 'segundo_nombre'>) =>
-  [p.apellido_paterno, p.apellido_materno, p.primer_nombre, p.segundo_nombre].filter(Boolean).join(' ');
+export const nombreCompleto = (
+  p: Pick<Paciente, 'apellido_paterno' | 'apellido_materno' | 'primer_nombre' | 'segundo_nombre'>,
+) => [p.apellido_paterno, p.apellido_materno, p.primer_nombre, p.segundo_nombre].filter(Boolean).join(' ');
+
+export function calcAge(birth: string | null | undefined): number | null {
+  if (!birth) return null;
+  const b = new Date(birth);
+  if (Number.isNaN(b.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  const m = now.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age -= 1;
+  return age < 0 ? null : age;
+}
+
+export function hceCode(p: Pick<Paciente, 'id' | 'historia_clinica' | 'created_at'>): string {
+  if (p.historia_clinica && String(p.historia_clinica).trim()) return String(p.historia_clinica).trim();
+  const y = p.created_at ? new Date(p.created_at).getFullYear() : new Date().getFullYear();
+  const tail = (p.id || '').replace(/-/g, '').slice(-4).toUpperCase() || '0000';
+  return `HCE-${y}-${tail}`;
+}
 
 export const fmtFecha = (iso: string) => {
   try {
@@ -47,34 +73,82 @@ export const flagMeta = (f: string | null | undefined) =>
 
 export const isReady = (stage: string) => stage === 'Validado' || stage === 'Entregado';
 
+const PATIENT_COLS =
+  'id, primer_nombre, segundo_nombre, apellido_paterno, apellido_materno, cedula, fecha_nacimiento, sexo, telefono, email, direccion, laboratory_id, created_at, alergias, seguro, historia_clinica';
+
 export function usePacientes(laboratoryId: string | null, term: string, enabled = true) {
   const q = term.trim();
   return useQuery({
     queryKey: ['elite', 'pacientes', laboratoryId, q],
-    enabled: enabled && !!laboratoryId && q.length >= 2,
+    enabled: enabled && !!laboratoryId,
     queryFn: async (): Promise<Paciente[]> => {
       const supabase = createClient();
-      let query = supabase
-        .from('patients')
-        .select(
-          'id, primer_nombre, segundo_nombre, apellido_paterno, apellido_materno, cedula, fecha_nacimiento, sexo, telefono, email, direccion, laboratory_id, created_at',
-        )
-        .order('apellido_paterno')
-        .limit(40);
+      let query = supabase.from('patients').select(PATIENT_COLS).order('apellido_paterno').limit(40);
       if (laboratoryId) query = query.eq('laboratory_id', laboratoryId);
-      if (/^\d+$/.test(q)) {
-        query = query.ilike('cedula', `%${q}%`);
-      } else {
-        const parts = q.split(/\s+/).filter(Boolean).slice(0, 3);
-        for (const p of parts) {
-          query = query.or(
-            `primer_nombre.ilike.%${p}%,segundo_nombre.ilike.%${p}%,apellido_paterno.ilike.%${p}%,apellido_materno.ilike.%${p}%`,
-          );
+
+      if (q.length >= 2) {
+        if (/^\d+$/.test(q)) {
+          query = query.ilike('cedula', `%${q}%`);
+        } else if (/^hce/i.test(q) || /orden|ord-/i.test(q)) {
+          query = query.or(`historia_clinica.ilike.%${q}%,cedula.ilike.%${q}%`);
+        } else {
+          const parts = q.split(/\s+/).filter(Boolean).slice(0, 3);
+          for (const p of parts) {
+            query = query.or(
+              `primer_nombre.ilike.%${p}%,segundo_nombre.ilike.%${p}%,apellido_paterno.ilike.%${p}%,apellido_materno.ilike.%${p}%,historia_clinica.ilike.%${p}%`,
+            );
+          }
         }
       }
+
       const { data, error } = await query;
-      if (error) throw error;
-      return (data ?? []) as Paciente[];
+      if (error) {
+        // fallback sin columnas opcionales
+        let q2 = supabase
+          .from('patients')
+          .select(
+            'id, primer_nombre, segundo_nombre, apellido_paterno, apellido_materno, cedula, fecha_nacimiento, sexo, telefono, email, direccion, laboratory_id, created_at',
+          )
+          .order('apellido_paterno')
+          .limit(40);
+        if (laboratoryId) q2 = q2.eq('laboratory_id', laboratoryId);
+        if (q.length >= 2) {
+          if (/^\d+$/.test(q)) q2 = q2.ilike('cedula', `%${q}%`);
+          else {
+            for (const p of q.split(/\s+/).filter(Boolean).slice(0, 3)) {
+              q2 = q2.or(
+                `primer_nombre.ilike.%${p}%,apellido_paterno.ilike.%${p}%,apellido_materno.ilike.%${p}%`,
+              );
+            }
+          }
+        }
+        const r2 = await q2;
+        if (r2.error) throw r2.error;
+        return (r2.data ?? []) as Paciente[];
+      }
+
+      const patients = (data ?? []) as Paciente[];
+
+      // Conteo de órdenes (best-effort, no bloquea lista)
+      try {
+        const ids = patients.map((p) => p.id);
+        if (ids.length) {
+          const { data: orders } = await supabase
+            .from('exam_requests')
+            .select('patient_id')
+            .in('patient_id', ids);
+          const counts = new Map<string, number>();
+          for (const o of orders ?? []) {
+            const pid = (o as { patient_id: string }).patient_id;
+            counts.set(pid, (counts.get(pid) ?? 0) + 1);
+          }
+          for (const p of patients) p.ordenes_count = counts.get(p.id) ?? 0;
+        }
+      } catch {
+        /* ignore */
+      }
+
+      return patients;
     },
   });
 }
@@ -93,6 +167,8 @@ export interface OrdenHist {
   code: string;
   created_at: string;
   status: string | null;
+  priority?: string | null;
+  notes?: string | null;
   tests?: PruebaHist[];
 }
 
@@ -105,12 +181,21 @@ export function useHistorialPaciente(patientId: string | null) {
       const { data, error } = await supabase
         .from('exam_requests')
         .select(
-          'id, code, created_at, status, tests(id, code, exam_name, stage, result_value, flag)',
+          'id, code, created_at, status, priority, notes, tests(id, code, exam_name, stage, result_value, flag)',
         )
         .eq('patient_id', patientId!)
         .order('created_at', { ascending: false })
-        .limit(30);
-      if (error) throw error;
+        .limit(40);
+      if (error) {
+        const r2 = await supabase
+          .from('exam_requests')
+          .select('id, code, created_at, status, tests(id, code, exam_name, stage, result_value, flag)')
+          .eq('patient_id', patientId!)
+          .order('created_at', { ascending: false })
+          .limit(40);
+        if (r2.error) throw r2.error;
+        return (r2.data ?? []) as unknown as OrdenHist[];
+      }
       return (data ?? []) as unknown as OrdenHist[];
     },
   });
@@ -121,9 +206,7 @@ export function useGuardarPaciente() {
   return useMutation({
     mutationFn: async (v: PacienteInput & { id?: string }) => {
       const supabase = createClient();
-      const COLS =
-        'id, primer_nombre, segundo_nombre, apellido_paterno, apellido_materno, cedula, fecha_nacimiento, sexo, telefono, email, direccion, laboratory_id, created_at';
-      const clean = {
+      const clean: Record<string, unknown> = {
         primer_nombre: v.primer_nombre,
         segundo_nombre: v.segundo_nombre,
         apellido_paterno: v.apellido_paterno,
@@ -136,12 +219,16 @@ export function useGuardarPaciente() {
         direccion: v.direccion,
         laboratory_id: v.laboratory_id,
       };
+      if (v.alergias != null) clean.alergias = v.alergias;
+      if (v.seguro != null) clean.seguro = v.seguro;
+      if (v.historia_clinica != null) clean.historia_clinica = v.historia_clinica;
+
       if (v.id) {
         const { data, error } = await supabase
           .from('patients')
           .update({ ...clean, updated_at: new Date().toISOString() })
           .eq('id', v.id)
-          .select(COLS)
+          .select(PATIENT_COLS)
           .single();
         if (error) throw error;
         return data as Paciente;
@@ -152,7 +239,7 @@ export function useGuardarPaciente() {
       const { data, error } = await supabase
         .from('patients')
         .insert({ ...clean, created_by: user?.id })
-        .select(COLS)
+        .select(PATIENT_COLS)
         .single();
       if (error) throw error;
       return data as Paciente;
@@ -193,116 +280,9 @@ export function useFacilities(laboratoryId: string | null, enabled = true) {
     enabled: enabled && !!laboratoryId,
     queryFn: async () => {
       const supabase = createClient();
-      // Si existe tabla facilities; si no, lista vacía
       const { data, error } = await supabase.from('facilities').select('id, name').limit(50);
       if (error) return [] as { id: string; name: string }[];
       return (data ?? []) as { id: string; name: string }[];
-    },
-  });
-}
-
-export function useCrearOrden() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (v: {
-      patientId: string;
-      examCodes: string[];
-      orderType?: string;
-      priority?: string;
-      facilityId?: string | null;
-      diagnosis?: string | null;
-      requestingDoctor?: string | null;
-    }) => {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc('create_exam_order', {
-        p_patient_id: v.patientId,
-        p_exam_codes: v.examCodes,
-        p_order_type: v.orderType ?? 'Consulta Externa',
-        p_priority: v.priority ?? 'Rutina',
-        p_facility_id: v.facilityId ?? null,
-        p_diagnosis: v.diagnosis ?? null,
-      });
-      if (error) throw error;
-      const res = data as { request?: { id: string } };
-      if (v.requestingDoctor?.trim() && res?.request?.id) {
-        await supabase
-          .from('exam_requests')
-          .update({ requesting_doctor: v.requestingDoctor.trim() })
-          .eq('id', res.request.id);
-      }
-      return data;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['elite'] });
-    },
-  });
-}
-
-export interface Reporte {
-  laboratory?: Record<string, unknown>;
-  patient?: Record<string, unknown>;
-  request?: Record<string, unknown>;
-  results?: Array<Record<string, unknown>>;
-  samples?: Array<Record<string, unknown>>;
-  validator?: Record<string, unknown> | null;
-}
-
-export function useReporte(requestId: string | null) {
-  return useQuery({
-    queryKey: ['elite', 'reporte', requestId],
-    enabled: !!requestId,
-    queryFn: async (): Promise<Reporte> => {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc('report_data', { p_request_id: requestId });
-      if (error) throw error;
-      return (data ?? {}) as Reporte;
-    },
-  });
-}
-
-export interface PanelMedico {
-  ordersCount: number;
-  validatedCount: number;
-  criticalCount: number;
-  orders: Array<Record<string, unknown>>;
-}
-
-export function usePanelMedico(from: Date, to: Date, enabled = true) {
-  return useQuery({
-    queryKey: ['elite', 'panel-medico', from.toISOString(), to.toISOString()],
-    enabled,
-    queryFn: async (): Promise<PanelMedico> => {
-      const supabase = createClient();
-      const { data, error } = await supabase.rpc('doctor_panel', {
-        p_from: from.toISOString(),
-        p_to: to.toISOString(),
-      });
-      if (!error && data) return data as PanelMedico;
-
-      const { data: orders, error: oErr } = await supabase
-        .from('exam_requests')
-        .select('id, code, created_at, status, patient:patients(primer_nombre, apellido_paterno)')
-        .gte('created_at', from.toISOString())
-        .lte('created_at', to.toISOString())
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (oErr) throw oErr;
-      const rows = (orders ?? []).map((o: any) => {
-        const pat = Array.isArray(o.patient) ? o.patient[0] : o.patient;
-        return {
-          id: o.id,
-          code: o.code,
-          created_at: o.created_at,
-          status: o.status,
-          patient_name: pat ? [pat.primer_nombre, pat.apellido_paterno].filter(Boolean).join(' ') : o.code,
-        };
-      });
-      return {
-        ordersCount: rows.length,
-        validatedCount: rows.filter((r) => String(r.status).toLowerCase().includes('valid')).length,
-        criticalCount: 0,
-        orders: rows,
-      };
     },
   });
 }
