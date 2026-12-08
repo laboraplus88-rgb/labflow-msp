@@ -40,7 +40,8 @@ function initials(name: string) {
 function splitTags(raw: string | null | undefined): string[] {
   if (!raw) return [];
   return raw
-    .split(/[,;|]+/)\n    .map((s) => s.trim())
+    .split(/[,;|]+/)
+    .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 8);
 }
@@ -48,14 +49,13 @@ function splitTags(raw: string | null | undefined): string[] {
 function statusBadge(status: string | null) {
   const s = (status ?? '').toLowerCase();
   if (/valid|entreg|listo|complet/.test(s)) return { label: status || 'Validado', cls: 'bg-emerald-50 text-emerald-700' };
-  if (/proceso|validaci|proceso/.test(s) || s.includes('process'))
+  if (/proceso|validaci/.test(s) || s.includes('process'))
     return { label: status || 'En Proceso', cls: 'bg-amber-50 text-amber-800' };
   if (/cancel|anula/.test(s)) return { label: status || 'Cancelado', cls: 'bg-slate-100 text-slate-500' };
   if (/stat|urgent/.test(s)) return { label: status || 'STAT', cls: 'bg-rose-50 text-rose-700' };
   return { label: status || 'Registrado', cls: 'bg-sky-50 text-sky-700' };
 }
 
-/** Serie evolutiva por nombre de analito (resultados numéricos) */
 function evolutiveSeries(historial: OrdenHist[], analyteHint: string) {
   const points: { date: string; value: number; label: string }[] = [];
   const re = new RegExp(analyteHint, 'i');
@@ -102,7 +102,6 @@ export function HistorialPacientes() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Historial Clínico y Consulta de Pacientes</h1>
@@ -128,7 +127,6 @@ export function HistorialPacientes() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
-        {/* ===== Directorio Clínico ===== */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">Directorio Clínico</h2>
@@ -198,7 +196,6 @@ export function HistorialPacientes() {
           )}
         </section>
 
-        {/* ===== Panel derecho ===== */}
         <div className="space-y-4">
           {!selected ? (
             <div className="flex min-h-[320px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center shadow-sm">
@@ -211,7 +208,6 @@ export function HistorialPacientes() {
             </div>
           ) : (
             <>
-              {/* Ficha paciente */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
@@ -246,11 +242,7 @@ export function HistorialPacientes() {
                 </div>
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <InfoCard
-                    icon={<AlertTriangle className="h-3.5 w-3.5 text-rose-500" />}
-                    title="Alergias Registradas"
-                    danger
-                  >
+                  <InfoCard icon={<AlertTriangle className="h-3.5 w-3.5 text-rose-500" />} title="Alergias Registradas" danger>
                     {splitTags(selected.alergias).length === 0 ? (
                       <span className="text-slate-400">Sin registro</span>
                     ) : (
@@ -264,16 +256,13 @@ export function HistorialPacientes() {
                     )}
                   </InfoCard>
                   <InfoCard icon={<HeartPulse className="h-3.5 w-3.5 text-slate-500" />} title="Patologías Crónicas">
-                    {splitTags(selected.patologias).length === 0 && !selected.seguro ? (
+                    {splitTags(selected.patologias).length === 0 ? (
                       <span className="text-slate-400">Sin registro</span>
                     ) : (
                       <ul className="list-inside list-disc text-[11px] text-slate-600">
                         {splitTags(selected.patologias).map((t) => (
                           <li key={t}>{t}</li>
                         ))}
-                        {splitTags(selected.patologias).length === 0 && selected.seguro && (
-                          <li className="list-none text-slate-400">Sin patologías cargadas</li>
-                        )}
                       </ul>
                     )}
                   </InfoCard>
@@ -287,13 +276,14 @@ export function HistorialPacientes() {
                 </div>
               </section>
 
-              {/* Comparativa evolutiva */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">Comparativa Evolutiva de Analitos</h3>
                     <p className="text-[11px] text-slate-500">
-                      {analyte === 'HB' ? 'Hemoglobina (g/dL) · valores reportados en órdenes' : 'TSH · valores reportados'}
+                      {analyte === 'HB'
+                        ? 'Hemoglobina (g/dL) · valores reportados en órdenes'
+                        : 'TSH · valores reportados'}
                     </p>
                   </div>
                   <div className="flex rounded-full border border-slate-200 p-0.5 text-[11px] font-semibold">
@@ -321,7 +311,7 @@ export function HistorialPacientes() {
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {series.map((pt) => (
-                      <div key={pt.date + pt.value} className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-3">
+                      <div key={pt.date + String(pt.value)} className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-3">
                         <p className="text-[11px] font-medium text-slate-500">{pt.label}</p>
                         <p className="mt-1 text-xl font-bold text-slate-900">{pt.value}</p>
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white">
@@ -336,7 +326,6 @@ export function HistorialPacientes() {
                 )}
               </section>
 
-              {/* Historial de órdenes */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -369,17 +358,22 @@ export function HistorialPacientes() {
                     {historial.map((ord) => {
                       const st = statusBadge(ord.status);
                       const tests = (ord.tests ?? []) as PruebaHist[];
-                      const isStat = /stat|urgent/i.test(ord.priority ?? '') || /stat/i.test(ord.code ?? '');
+                      const isStat =
+                        /stat|urgent/i.test(ord.priority ?? '') || /stat/i.test(ord.code ?? '');
                       return (
                         <li key={ord.id} className="rounded-xl border border-slate-100 px-3 py-3 sm:px-4">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-slate-800">{ord.code || ord.id.slice(0, 8)}</span>
+                            <span className="text-xs font-bold text-slate-800">
+                              {ord.code || ord.id.slice(0, 8)}
+                            </span>
                             {isStat && (
                               <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                                 STAT
                               </span>
                             )}
-                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${st.cls}`}>{st.label}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${st.cls}`}>
+                              {st.label}
+                            </span>
                             <span className="ml-auto text-[11px] text-slate-400">{fmtFecha(ord.created_at)}</span>
                           </div>
                           <p className="mt-1 text-xs text-slate-600">
