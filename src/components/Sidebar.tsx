@@ -38,9 +38,8 @@ const MAIN_NAV: NavGroup[] = [
     items: [
       { href: '/dashboard', label: 'Dashboard Operativo', icon: LayoutDashboard, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
       { href: '/agenda', label: 'Agenda de Citas', icon: CalendarDays, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
-      { href: '/appointments', label: 'Agenda de Citas', icon: CalendarDays, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
-      { href: '/exam-request-sample-collection', label: 'Toma de Muestras', icon: FlaskConical, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
-      { href: '/test-processing-workflow', label: 'Flujo Analítico', icon: GitBranch, roles: ['jefa', 'tecnologo', 'toma'] },
+      { href: '/toma-muestras', label: 'Toma de Muestras', icon: FlaskConical, roles: ['jefa', 'tecnologo', 'toma', 'medico'] },
+      { href: '/flujo', label: 'Flujo Analítico', icon: GitBranch, roles: ['jefa', 'tecnologo', 'toma'] },
     ],
   },
   {
@@ -67,9 +66,9 @@ const DOCTOR_NAV: NavGroup[] = [
     group: 'Médico solicitante',
     items: [
       { href: '/doctor', label: 'Mi panel', icon: LayoutDashboard },
-      { href: '/exam-request-sample-collection', label: 'Nueva solicitud', icon: FlaskConical },
+      { href: '/toma-muestras', label: 'Nueva solicitud', icon: FlaskConical },
       { href: '/pacientes', label: 'Mis pacientes', icon: UserSearch },
-      { href: '/appointments', label: 'Agenda', icon: CalendarDays },
+      { href: '/agenda', label: 'Agenda', icon: CalendarDays },
     ],
   },
 ];
@@ -91,14 +90,23 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
           data: { user },
         } = await supabase.auth.getUser();
         if (!user || !alive) return;
-        const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
-        if (alive) setRole((profile as { role?: string } | null)?.role ?? null);
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role, laboratory_id')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (!alive) return;
+        setRole((profile as { role?: string } | null)?.role ?? null);
 
-        const { data: eqs } = await supabase
-          .from('equipos_lis')
-          .select('id, nombre, estado_actual')
-          .limit(8);
-        if (alive && eqs) setEquipos(eqs as EquipoMini[]);
+        const labId = (profile as { laboratory_id?: string } | null)?.laboratory_id;
+        if (labId) {
+          const { data: eqs } = await supabase
+            .from('equipos')
+            .select('id, nombre, estado_actual')
+            .eq('laboratory_id', labId)
+            .limit(8);
+          if (alive && eqs) setEquipos(eqs as EquipoMini[]);
+        }
       } catch {
         /* ignore */
       }
@@ -177,13 +185,13 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
           {nav.map((g) => (
             <div key={g.group}>
               {!isCollapsed && (
-                <p className="mb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">{g.group}</p>
+                <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{g.group}</p>
               )}
               <ul className="space-y-0.5">
                 {g.items.map((it) => {
                   const Icon = it.icon;
                   return (
-                    <li key={it.href + it.label}>
+                    <li key={it.href}>
                       <Link href={it.href} className={linkCls(it.href)} onClick={onMobileClose} title={it.label}>
                         <Icon className="h-4 w-4 shrink-0" />
                         {!isCollapsed && <span className="truncate">{it.label}</span>}
@@ -194,31 +202,29 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
               </ul>
             </div>
           ))}
-        </nav>
 
-        {equipos.length > 0 && !isCollapsed && (
-          <div className="border-t border-slate-800 px-3 py-3">
-            <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              <Activity className="h-3 w-3" /> Middleware LIS
-            </p>
-            <ul className="space-y-1">
-              {equipos.slice(0, 5).map((eq) => (
-                <li key={eq.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate text-slate-300">{eq.nombre}</span>
-                  <span
-                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
-                      /online|activo|ok/i.test(eq.estado_actual)
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-slate-700 text-slate-400'
-                    }`}
-                  >
-                    {eq.estado_actual || '—'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+          {equipos.length > 0 && !isCollapsed && (
+            <div>
+              <p className="mb-1 flex items-center gap-1 px-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <Activity className="h-3 w-3" /> Equipos
+              </p>
+              <ul className="space-y-0.5 px-1">
+                {equipos.map((e) => (
+                  <li key={e.id} className="truncate rounded px-2 py-1 text-[11px] text-slate-400">
+                    <span
+                      className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${
+                        e.estado_actual === 'online' || e.estado_actual === 'activo'
+                          ? 'bg-emerald-400'
+                          : 'bg-amber-400'
+                      }`}
+                    />
+                    {e.nombre}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </nav>
       </aside>
     </>
   );
